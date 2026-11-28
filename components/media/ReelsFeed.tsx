@@ -216,7 +216,7 @@ function Media({
 
   if (item.kind === "video") {
     return (
-      <div className="relative h-full w-full bg-black">
+      <div className="relative flex h-full w-full items-center justify-center bg-black">
         {item.musicAudioUrl ? (
           <audio ref={musicRef} src={item.musicAudioUrl} preload="none" />
         ) : null}
@@ -224,7 +224,9 @@ function Media({
           ref={videoRef}
           src={item.src}
           poster={item.poster}
-          className="reel-media"
+          className={`reel-media object-contain ${
+            compactMobileMedia ? "max-h-[68dvh] max-w-[74vw] sm:max-h-full sm:max-w-full" : ""
+          }`}
           muted={muted}
           playsInline
           preload="metadata"
