@@ -18,8 +18,8 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { optimizedImage } from "@/lib/image";
-import { videoPoster } from "@/lib/video";
+import { optimizedImage, responsiveImageSet } from "@/lib/image";
+import { optimizedVideo, videoPoster } from "@/lib/video";
 
 export type ReelComment = {
   id?: string;
@@ -124,19 +124,42 @@ function Thumb({
   width,
   alt,
   className,
+  priority = false,
 }: {
   item: ReelItem;
   width: number;
   alt: string;
   className: string;
+  priority?: boolean;
 }) {
   if (item.kind !== "video") {
-    return <img src={optimizedImage(item.src, width)} alt={alt} className={className} loading="lazy" decoding="async" />;
+    const responsiveWidths = width <= 200 ? [96, 160, 240] : width <= 600 ? [240, 360, 600] : [360, 640, 960];
+    return (
+      <img
+        src={optimizedImage(item.src, width)}
+        srcSet={responsiveImageSet(item.src, responsiveWidths)}
+        sizes={width <= 200 ? "80px" : `(max-width: 640px) 50vw, ${width}px`}
+        alt={alt}
+        className={className}
+        loading={priority ? "eager" : "lazy"}
+        fetchPriority={priority ? "high" : "auto"}
+        decoding="async"
+      />
+    );
   }
 
   const poster = item.poster || videoPoster(item.src, width);
   if (poster) {
-    return <img src={poster} alt={alt} className={className} loading="lazy" decoding="async" />;
+    return (
+      <img
+        src={poster}
+        alt={alt}
+        className={className}
+        loading={priority ? "eager" : "lazy"}
+        fetchPriority={priority ? "high" : "auto"}
+        decoding="async"
+      />
+    );
   }
 
   return (
@@ -222,14 +245,14 @@ function Media({
         ) : null}
         <video
           ref={videoRef}
-          src={item.src}
-          poster={item.poster}
+          src={optimizedVideo(item.src)}
+          poster={item.poster || videoPoster(item.src, 640)}
           className={`reel-media object-contain ${
             compactMobileMedia ? "max-h-[68dvh] max-w-[74vw] sm:max-h-full sm:max-w-full" : ""
           }`}
           muted={muted}
           playsInline
-          preload="metadata"
+          preload="auto"
           onEnded={() => {
             musicRef.current?.pause();
             onEnded?.();
@@ -254,14 +277,17 @@ function Media({
   return (
     <div className="flex h-full w-full items-center justify-center bg-black">
       <img
-        src={optimizedImage(item.src, 1200)}
+        src={optimizedImage(item.src, 720)}
+        srcSet={responsiveImageSet(item.src, [480, 720, 1080])}
+        sizes="(max-width: 640px) 76vw, 440px"
         alt={item.caption || `${item.authorName} nature snap`}
         className={`object-contain ${
           compactMobileMedia
             ? "max-h-[70dvh] max-w-[76vw] sm:max-h-full sm:max-w-full"
             : "max-h-[78dvh] max-w-[88vw] sm:max-h-full sm:max-w-full"
         }`}
-        loading="lazy"
+        loading="eager"
+        fetchPriority="high"
         decoding="async"
         onClick={onTogglePause}
       />
@@ -575,6 +601,27 @@ export default function ReelsFeed({
     );
   };
 
+  // Warm the next story/clip thumbnail while the current item is being viewed.
+  const activeStoryGroup = current?.isStory
+    ? storyGroups.find((group) => group.items.some((item) => item.id === current.id))
+    : undefined;
+  const sequenceItems = activeStoryGroup?.items || local;
+  const sequenceIndex = current ? sequenceItems.findIndex((item) => item.id === current.id) : -1;
+
+  useEffect(() => {
+    if (!current || sequenceItems.length < 2) return;
+    const next = sequenceItems[(sequenceIndex + 1) % sequenceItems.length];
+    if (!next) return;
+    const source =
+      next.kind === "video"
+        ? videoPoster(next.src, 480)
+        : optimizedImage(next.src, 640);
+    if (!source) return;
+    const image = new window.Image();
+    image.decoding = "async";
+    image.src = source;
+  }, [current?.id, sequenceItems, sequenceIndex]);
+
   if (local.length === 0) {
     return <>{emptyState}</>;
   }
@@ -582,11 +629,6 @@ export default function ReelsFeed({
   // Keep each member's stories together; only move to another member after
   // their stories have finished.
   const railItems = storyGroups.length > 0 ? storyGroups.map((group) => group.items[0]) : local;
-  const activeStoryGroup = current?.isStory
-    ? storyGroups.find((group) => group.items.some((item) => item.id === current.id))
-    : undefined;
-  const sequenceItems = activeStoryGroup?.items || local;
-  const sequenceIndex = current ? sequenceItems.findIndex((item) => item.id === current.id) : -1;
 
   return (
     <div className="space-y-6">
@@ -609,7 +651,7 @@ export default function ReelsFeed({
         </div>
 
         <div className="scrollbar-hide -mx-1 flex gap-4 overflow-x-auto px-1 pb-2">
-          {railItems.map((item) => (
+          {railItems.map((item, index) => (
             <button
               key={`story-${item.id}`}
               type="button"
@@ -624,6 +666,7 @@ export default function ReelsFeed({
                       width={160}
                       alt={item.authorName}
                       className="h-full w-full object-cover"
+                      priority={index < 4}
                     />
                     {item.kind === "video" ? (
                       <span className="absolute bottom-1 right-1 rounded-full bg-black/60 p-0.5 text-white">
@@ -662,6 +705,7 @@ export default function ReelsFeed({
                 className={`h-full w-full transition duration-500 group-hover:scale-105 ${
                   item.kind === "video" ? "object-cover" : "object-contain"
                 }`}
+                priority={index < 2}
               />
               <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
               <span className="absolute bottom-2 left-2 right-2 line-clamp-2 text-[11px] font-bold text-white">
@@ -721,6 +765,7 @@ export default function ReelsFeed({
                     className={`h-full w-full transition duration-700 ${
                       item.kind === "video" ? "object-cover hover:scale-[1.03]" : "object-contain"
                     }`}
+                    priority={index === 0}
                   />
                   {liked ? (
                     <Heart className="absolute right-3 top-3 h-5 w-5 fill-rose-500 text-rose-500 drop-shadow" />

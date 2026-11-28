@@ -68,3 +68,13 @@ export function videoPoster(url?: string | null, width = 700): string {
 
   return `${base}/video/upload/so_0,w_${width},c_fill,q_auto,f_jpg/${rest}`;
 }
+
+/** Delivers a browser-compatible, bandwidth-optimized video sized for the viewer. */
+export function optimizedVideo(url?: string | null, width = 720): string {
+  if (!url || !url.includes("res.cloudinary.com") || !url.includes("/video/upload/")) return url || "";
+
+  const [base, rest] = url.split("/video/upload/");
+  if (!base || !rest) return url;
+
+  return `${base}/video/upload/f_auto,q_auto:eco,w_${width},c_limit/${rest}`;
+}
