@@ -364,9 +364,15 @@ export default function ReelsFeed({
 
   const storyGroups = useMemo(() => {
     const groups = new Map<string, ReelItem[]>();
-    local.forEach((item, index) => {
+    local.forEach((item) => {
       if (!item.isStory) return;
-      const key = item.authorId || item.authorName || `story-${index}`;
+      const authorId = item.authorId?.trim();
+      const normalizedAuthorName = item.authorName.trim().replace(/\s+/g, " ").toLowerCase();
+      const key = authorId
+        ? `user:${authorId}`
+        : normalizedAuthorName
+          ? `name:${normalizedAuthorName}`
+          : `story:${item.id}`;
       const group = groups.get(key) || [];
       group.push(item);
       groups.set(key, group);
@@ -374,18 +380,17 @@ export default function ReelsFeed({
 
     return Array.from(groups, ([key, group]) => ({
       key,
-      items: group.slice().sort((a, b) => {
+      stories: group.slice().sort((a, b) => {
         const first = Date.parse(a.createdAt || "");
         const second = Date.parse(b.createdAt || "");
         return (Number.isNaN(first) ? 0 : first) - (Number.isNaN(second) ? 0 : second);
       }),
     })).sort((a, b) => {
-      const latestA = Date.parse(a.items[a.items.length - 1]?.createdAt || "");
-      const latestB = Date.parse(b.items[b.items.length - 1]?.createdAt || "");
+      const latestA = Date.parse(a.stories[a.stories.length - 1]?.createdAt || "");
+      const latestB = Date.parse(b.stories[b.stories.length - 1]?.createdAt || "");
       return (Number.isNaN(latestB) ? 0 : latestB) - (Number.isNaN(latestA) ? 0 : latestA);
     });
   }, [local]);
-  const storySequence = useMemo(() => storyGroups.flatMap((group) => group.items), [storyGroups]);
 
   useEffect(() => {
     setLocal(items);
@@ -401,6 +406,10 @@ export default function ReelsFeed({
   }, [initialOpenId, items]);
 
   const current = openIndex !== null ? local[openIndex] : null;
+  const activeStoryGroup = current?.isStory
+    ? storyGroups.find((group) => group.stories.some((item) => item.id === current.id))
+    : undefined;
+  const sequenceItems = activeStoryGroup?.stories || local;
 
   const close = useCallback(() => {
     setOpenIndex(null);
@@ -421,11 +430,12 @@ export default function ReelsFeed({
       setPaused(false);
       setOpenIndex((index) => {
         if (index === null) return index;
-        if (local[index]?.isStory && storySequence.length > 0) {
-          const storyIndex = storySequence.findIndex((item) => item.id === local[index].id);
+        if (local[index]?.isStory && activeStoryGroup?.stories.length) {
+          const storyIndex = activeStoryGroup.stories.findIndex((item) => item.id === local[index].id);
           if (storyIndex >= 0) {
-            const nextStoryIndex = (storyIndex + direction + storySequence.length) % storySequence.length;
-            return local.findIndex((item) => item.id === storySequence[nextStoryIndex].id);
+            const nextStoryIndex =
+              (storyIndex + direction + activeStoryGroup.stories.length) % activeStoryGroup.stories.length;
+            return local.findIndex((item) => item.id === activeStoryGroup.stories[nextStoryIndex].id);
           }
         }
         const next = index + direction;
@@ -434,7 +444,7 @@ export default function ReelsFeed({
         return next;
       });
     },
-    [local, storySequence]
+    [activeStoryGroup, local]
   );
 
   useEffect(() => {
@@ -602,10 +612,6 @@ export default function ReelsFeed({
   };
 
   // Warm the next story/clip thumbnail while the current item is being viewed.
-  const activeStoryGroup = current?.isStory
-    ? storyGroups.find((group) => group.items.some((item) => item.id === current.id))
-    : undefined;
-  const sequenceItems = activeStoryGroup?.items || local;
   const sequenceIndex = current ? sequenceItems.findIndex((item) => item.id === current.id) : -1;
 
   useEffect(() => {
@@ -625,10 +631,6 @@ export default function ReelsFeed({
   if (local.length === 0) {
     return <>{emptyState}</>;
   }
-
-  // Keep each member's stories together; only move to another member after
-  // their stories have finished.
-  const railItems = storyGroups.length > 0 ? storyGroups.map((group) => group.items[0]) : local;
 
   return (
     <div className="space-y-6">
@@ -650,42 +652,48 @@ export default function ReelsFeed({
           ) : null}
         </div>
 
-        <div className="scrollbar-hide -mx-1 flex gap-4 overflow-x-auto px-1 pb-2">
-          {railItems.map((item, index) => (
-            <button
-              key={`story-${item.id}`}
-              type="button"
-              onClick={() => openAt(local.findIndex((entry) => entry.id === item.id))}
-              className="group flex w-[74px] shrink-0 flex-col items-center gap-1.5"
-            >
-              <span className="story-ring rounded-full p-[3px] transition group-hover:scale-105">
-                <span className="block rounded-full bg-white p-[3px]">
-                  <span className="relative block h-16 w-16 overflow-hidden rounded-full bg-emerald-100">
-                    <Thumb
-                      item={item}
-                      width={160}
-                      alt={item.authorName}
-                      className="h-full w-full object-cover"
-                      priority={index < 4}
-                    />
-                    {item.kind === "video" ? (
-                      <span className="absolute bottom-1 right-1 rounded-full bg-black/60 p-0.5 text-white">
-                        <Play className="h-2.5 w-2.5 fill-current" />
-                      </span>
-                    ) : null}
-                    {item.isStory ? (
-                      <span className="absolute inset-x-0 top-0 bg-emerald-900/85 py-0.5 text-center text-[9px] font-black uppercase tracking-wide text-lime-200">
-                        7d
-                      </span>
-                    ) : null}
+        <div className="scrollbar-hide -mx-1 flex touch-pan-x gap-3 overflow-x-auto px-1 pb-2 [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden">
+          {storyGroups.map((group, index) => {
+            const firstStory = group.stories[0];
+            const latestStory = group.stories[group.stories.length - 1];
+            const avatar = latestStory.authorAvatar || firstStory.authorAvatar;
+            return (
+              <button
+                key={`story-${group.key}`}
+                type="button"
+                onClick={() => openAt(local.findIndex((entry) => entry.id === firstStory.id))}
+                className="campus-story-button group flex w-[68px] shrink-0 flex-col items-center gap-1.5 active:scale-95"
+              >
+                <span className="campus-story-ring story-ring rounded-full p-[2px] transition-transform">
+                  <span className="block rounded-full bg-white p-[2px]">
+                    <span className="relative block h-14 w-14 overflow-hidden rounded-full bg-emerald-100">
+                      {latestStory.src ? (
+                        <Thumb
+                          item={latestStory}
+                          width={160}
+                          alt={latestStory.authorName}
+                          className="h-full w-full object-cover"
+                          priority={index < 4}
+                        />
+                      ) : (
+                        <span className="flex h-full w-full items-center justify-center">
+                          <Avatar src={avatar} name={latestStory.authorName} size={56} />
+                        </span>
+                      )}
+                      {latestStory.kind === "video" ? (
+                        <span className="absolute bottom-1 right-1 rounded-full bg-black/60 p-0.5 text-white">
+                          <Play className="h-2.5 w-2.5 fill-current" />
+                        </span>
+                      ) : null}
+                    </span>
                   </span>
                 </span>
-              </span>
-              <span className="w-full truncate text-center text-[11px] font-semibold text-emerald-950">
-                {item.authorName.split(" ")[0]}
-              </span>
-            </button>
-          ))}
+                <span className="max-w-[68px] overflow-hidden text-ellipsis whitespace-nowrap text-center text-[11px] font-semibold text-emerald-950">
+                  {latestStory.authorName}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -1067,6 +1075,17 @@ export default function ReelsFeed({
           </div>
         </div>
       ) : null}
+      <style jsx>{`
+        @media (hover: hover) and (pointer: fine) {
+          .campus-story-button:hover .campus-story-ring {
+            transform: scale(1.05);
+          }
+        }
+
+        .campus-story-button:active .campus-story-ring {
+          transform: scale(0.95);
+        }
+      `}</style>
     </div>
   );
 }
