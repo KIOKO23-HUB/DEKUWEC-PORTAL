@@ -16,6 +16,8 @@ export default function WckClient() {
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState("");
   const [error, setError] = useState("");
+  const [feeError, setFeeError] = useState("");
+  const [feeRates, setFeeRates] = useState({ under23: 100, over23: 230 });
   const [form, setForm] = useState({
     fullName: "",
     email: "",
@@ -33,7 +35,34 @@ export default function WckClient() {
     }));
   }, [user]);
 
-  const fee = form.ageBracket === "23 years and above" ? 230 : 100;
+  useEffect(() => {
+    let active = true;
+    fetch("/api/admin/fees", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Unable to load current WCK fees.");
+        return response.json();
+      })
+      .then((data) => {
+        if (!active) return;
+        const under23 = Number(data.wckUnder23);
+        const over23 = Number(data.wckOver23);
+        if (!Number.isFinite(under23) || !Number.isFinite(over23)) {
+          throw new Error("The current WCK fees are invalid.");
+        }
+        setFeeRates({ under23, over23 });
+        setFeeError("");
+      })
+      .catch((feeLoadError) => {
+        if (!active) return;
+        console.error("Failed to load public WCK fees:", feeLoadError);
+        setFeeError("Current fee rates could not be refreshed. Please reload before applying.");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const fee = form.ageBracket === "23 years and above" ? feeRates.over23 : feeRates.under23;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -147,6 +176,7 @@ export default function WckClient() {
               <div className="rounded-2xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-900">
                 Card fee: KES {fee}
               </div>
+              {feeError ? <p className="text-xs font-semibold text-amber-700">{feeError}</p> : null}
 
               {error ? <p className="text-xs font-semibold text-rose-600">{error}</p> : null}
 

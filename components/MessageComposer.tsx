@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Loader2, Send, Smile, X } from "lucide-react";
+import { Camera, ImagePlus, Loader2, Send, Smile, X } from "lucide-react";
 
 type MessageComposerProps = {
   receiverId: string;
@@ -18,6 +18,8 @@ export default function MessageComposer({ receiverId, disabled = false, placehol
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerMode, setPickerMode] = useState<"emoji" | "sticker">("emoji");
   const inputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const textAreaRef = useRef<HTMLTextAreaElement>(null);
   const typingTimerRef = useRef<number | null>(null);
 
   const clearTyping = () => {
@@ -99,6 +101,25 @@ export default function MessageComposer({ receiverId, disabled = false, placehol
     void send();
   };
 
+  const insertEmoji = (emoji: string) => {
+    const input = textAreaRef.current;
+    const start = input?.selectionStart ?? text.length;
+    const end = input?.selectionEnd ?? text.length;
+    const nextValue = `${text.slice(0, start)}${emoji}${text.slice(end)}`;
+    updateText(nextValue);
+    window.requestAnimationFrame(() => {
+      input?.focus();
+      input?.setSelectionRange(start + emoji.length, start + emoji.length);
+    });
+  };
+
+  const handleInputKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      void send();
+    }
+  };
+
   const handleFile = (event: React.ChangeEvent<HTMLInputElement>) => {
     const selected = event.target.files?.[0];
     event.target.value = "";
@@ -132,7 +153,7 @@ export default function MessageComposer({ receiverId, disabled = false, placehol
           </div>
           <div className="flex flex-wrap gap-2">
             {(pickerMode === "emoji" ? emojiChoices : stickerChoices).map((emoji) => (
-              <button key={emoji} type="button" aria-label={pickerMode === "sticker" ? `Send ${emoji} sticker` : `Insert ${emoji}`} onClick={() => pickerMode === "sticker" ? void send(emoji, true) : setText((current) => `${current}${emoji}`)} className={`${pickerMode === "sticker" ? "text-3xl" : "text-xl"} rounded-lg p-1 hover:bg-emerald-50`}>
+              <button key={emoji} type="button" aria-label={pickerMode === "sticker" ? `Send ${emoji} sticker` : `Insert ${emoji}`} onClick={() => pickerMode === "sticker" ? void send(emoji, true) : insertEmoji(emoji)} className={`${pickerMode === "sticker" ? "text-3xl" : "text-xl"} rounded-lg p-1 hover:bg-emerald-50`}>
                 {emoji}
               </button>
             ))}
@@ -140,14 +161,29 @@ export default function MessageComposer({ receiverId, disabled = false, placehol
         </div>
       )}
       <form onSubmit={handleSubmit} className="flex items-center gap-1.5 p-3">
+        <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" onChange={handleFile} className="hidden" />
         <input ref={inputRef} type="file" accept="image/*,video/*" onChange={handleFile} className="hidden" />
+        <button type="button" onClick={() => cameraInputRef.current?.click()} disabled={disabled || isSending} aria-label="Take a photo" title="Take a photo" className="rounded-full p-2 text-gray-500 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-50">
+          <Camera className="h-5 w-5" />
+        </button>
         <button type="button" onClick={() => inputRef.current?.click()} disabled={disabled || isSending} aria-label="Attach photo or video" title="Attach photo or video" className="rounded-full p-2 text-gray-500 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-50">
           <ImagePlus className="h-5 w-5" />
         </button>
         <button type="button" onClick={() => setPickerOpen((open) => !open)} disabled={disabled} aria-label="Emoji and stickers" title="Emoji and stickers" className="rounded-full p-2 text-gray-500 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-50">
           <Smile className="h-5 w-5" />
         </button>
-        <input type="text" placeholder={placeholder} value={text} onChange={(event) => updateText(event.target.value)} disabled={disabled || isSending} className="min-w-0 flex-1 rounded-full bg-gray-100 px-4 py-2 text-sm outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-1 focus:ring-emerald-500" />
+        <textarea
+          ref={textAreaRef}
+          rows={1}
+          placeholder={placeholder}
+          aria-label="Message. Press Enter for a new line or Ctrl+Enter to send."
+          title="Press Enter for a new line or Ctrl+Enter to send."
+          value={text}
+          onChange={(event) => updateText(event.target.value)}
+          onKeyDown={handleInputKeyDown}
+          disabled={disabled || isSending}
+          className="max-h-28 min-w-0 flex-1 resize-none overflow-y-auto rounded-2xl bg-gray-100 px-4 py-2 text-sm outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-1 focus:ring-emerald-500"
+        />
         <button type="submit" disabled={disabled || isSending || (!text.trim() && !file)} aria-label="Send message" className="shrink-0 rounded-full bg-emerald-600 p-2.5 text-white transition hover:bg-emerald-700 disabled:opacity-50">
           {isSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
         </button>

@@ -29,6 +29,12 @@ import { optimizedImage } from "@/lib/image";
 
 type Tier = { id: string; label: string; amount: number };
 
+const DEFAULT_EVENT_TIERS: Tier[] = [
+  { id: "member", label: "Registered Club Member", amount: 650 },
+  { id: "first_year", label: "First Year Student", amount: 650 },
+  { id: "non_member", label: "Non-Member / Associate", amount: 750 },
+];
+
 type EventLite = {
   _id: string;
   title: string;
@@ -41,6 +47,7 @@ type EventLite = {
   galleryLink?: string;
   category?: string;
   isFree?: boolean;
+  paymentTiers?: Tier[];
   likes?: string[];
   reposts?: string[];
   comments?: { clerkId: string; fullName: string; text: string; createdAt?: string }[];
@@ -175,11 +182,7 @@ export default function DashboardEventsPage() {
   const [step, setStep] = useState<Step>("form");
   const [form, setForm] = useState({ name: "", regNo: "", phone: "" });
   const [paymentPhone, setPaymentPhone] = useState("");
-  const [tiers, setTiers] = useState<Tier[]>([
-    { id: "member", label: "Registered club member", amount: 650 },
-    { id: "first_year", label: "First year student", amount: 650 },
-    { id: "non_member", label: "Non-member / associate", amount: 750 },
-  ]);
+  const [tiers, setTiers] = useState<Tier[]>(DEFAULT_EVENT_TIERS);
   const [selectedTier, setSelectedTier] = useState("member");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -198,9 +201,8 @@ export default function DashboardEventsPage() {
   useEffect(() => {
     async function load() {
       try {
-        const [eventsRes, feesRes, activityRes, snapsRes] = await Promise.all([
+        const [eventsRes, activityRes, snapsRes] = await Promise.all([
           fetch("/api/admin/events", { cache: "no-store" }).catch(() => null),
-          fetch("/api/admin/fees", { cache: "no-store" }).catch(() => null),
           user
             ? fetch(`/api/account/activity?clerkId=${user.id}`, { cache: "no-store" }).catch(() => null)
             : Promise.resolve(null),
@@ -236,25 +238,6 @@ export default function DashboardEventsPage() {
           setRsvpStatus(map);
         }
 
-        if (feesRes?.ok) {
-          const fees = await feesRes.json();
-          if (Array.isArray(fees.eventTiers) && fees.eventTiers.length) {
-            setTiers(fees.eventTiers);
-            setSelectedTier(fees.eventTiers[0].id);
-          } else if (fees.eventMember) {
-            const legacy: Tier[] = [
-              { id: "member", label: "Registered club member", amount: fees.eventMember },
-              { id: "first_year", label: "First year student", amount: fees.eventMember },
-              {
-                id: "non_member",
-                label: "Non-member / associate",
-                amount: fees.eventNonMember || fees.eventMember,
-              },
-            ];
-            setTiers(legacy);
-            setSelectedTier(legacy[0].id);
-          }
-        }
       } catch (loadError) {
         console.error("Failed to load events:", loadError);
       } finally {
@@ -272,6 +255,10 @@ export default function DashboardEventsPage() {
   }, [user]);
 
   const selectedAmount = tiers.find((tier) => tier.id === selectedTier)?.amount ?? tiers[0]?.amount ?? 0;
+  const getEventTiers = (event: EventLite) =>
+    Array.isArray(event.paymentTiers) && event.paymentTiers.length > 0
+      ? event.paymentTiers
+      : DEFAULT_EVENT_TIERS;
 
   const upcoming = useMemo(() => events.filter((event) => event.category === "upcoming"), [events]);
   const previous = useMemo(() => events.filter((event) => event.category === "previous"), [events]);
@@ -301,7 +288,10 @@ export default function DashboardEventsPage() {
   };
 
   const openModal = (event: EventLite) => {
+    const eventTiers = getEventTiers(event);
     setActiveEvent(event);
+    setTiers(eventTiers);
+    setSelectedTier(eventTiers[0].id);
     setStep("form");
     setError("");
     setNotice("");
@@ -316,7 +306,10 @@ export default function DashboardEventsPage() {
   };
 
   const continueToPayment = (event: EventLite) => {
+    const eventTiers = getEventTiers(event);
     setActiveEvent(event);
+    setTiers(eventTiers);
+    setSelectedTier(eventTiers[0].id);
     setStep("checkout");
     setError("");
     setNotice("");
@@ -576,7 +569,7 @@ export default function DashboardEventsPage() {
                               ) : null}
                               {!event.isFree ? (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-700">
-                                  <Ticket className="h-3 w-3" /> from KES {tiers[0]?.amount ?? 650}
+                                  <Ticket className="h-3 w-3" /> from KES {getEventTiers(event)[0]?.amount ?? 650}
                                 </span>
                               ) : null}
                             </div>

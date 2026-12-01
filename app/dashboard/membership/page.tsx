@@ -86,7 +86,7 @@ export default function MembershipPortalPage() {
   useEffect(() => {
     const fetchDirectoryAndFees = async () => {
       const directoryPromise = fetch("/api/directory");
-      const feePromise = fetch("/api/admin/fees");
+      const feePromise = fetch("/api/admin/fees", { cache: "no-store" });
 
       try {
         const res = await directoryPromise;
@@ -105,7 +105,7 @@ export default function MembershipPortalPage() {
         const feeRes = await feePromise;
         if (feeRes.ok) {
           const feeData = await feeRes.json();
-          if (feeData && feeData.member) {
+          if (feeData && Number.isFinite(Number(feeData.member))) {
             setFeeConfig({ member: feeData.member });
             setPaymentAmount(feeData.member);
           }
@@ -738,7 +738,7 @@ export default function MembershipPortalPage() {
                   return (
                     <div key={i} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
                       <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm ${msg.messageType === "system" ? "bg-orange-50 border border-orange-200 text-orange-900" : isMine ? 'bg-emerald-600 text-white rounded-br-sm' : 'bg-white border border-gray-200 text-gray-800 rounded-bl-sm'}`}>
-                        {msg.messageType === "sticker" ? <span className="text-5xl" role="img" aria-label="Sticker">{msg.content}</span> : msg.content}
+                        {msg.messageType === "sticker" ? <span className="text-5xl" role="img" aria-label="Sticker">{msg.content}</span> : <span className="whitespace-pre-wrap break-words">{msg.content}</span>}
                         <MessageAttachment message={msg} isMine={isMine} />
                       </div>
                     </div>

@@ -327,7 +327,7 @@ export default function PublicProfilePage({ params }: { params: { id: string } }
                       <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm ${
                         msg.messageType === "system" ? "bg-orange-50 border border-orange-200 text-orange-900" : isMine ? 'bg-emerald-600 text-white rounded-br-sm shadow-sm' : 'bg-white border border-gray-200 text-gray-800 rounded-bl-sm shadow-sm'
                       }`}>
-                        {msg.messageType === "sticker" ? <span className="text-5xl" role="img" aria-label="Sticker">{msg.content}</span> : msg.content}
+                        {msg.messageType === "sticker" ? <span className="text-5xl" role="img" aria-label="Sticker">{msg.content}</span> : <span className="whitespace-pre-wrap break-words">{msg.content}</span>}
                         <MessageAttachment message={msg} isMine={isMine} />
                       </div>
                     </div>

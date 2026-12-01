@@ -119,6 +119,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [emojiMode, setEmojiMode] = useState<"emoji" | "sticker">("emoji");
   const mediaInputRef = useRef<HTMLInputElement>(null);
   const capturePhotoInputRef = useRef<HTMLInputElement>(null);
+  const chatInputRef = useRef<HTMLTextAreaElement>(null);
 
   // Reliable Cloudinary Logo URL
   const logoUrl = "https://res.cloudinary.com/dnipaby6h/image/upload/v1789108366/WhatsApp_Image_2026-09-03_at_09.49.04_q31jcg.jpg";
@@ -450,6 +451,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     await sendChatMessage(chatInput, mediaFile, mediaViewOnce);
+  };
+
+  const insertChatEmoji = (emoji: string) => {
+    const input = chatInputRef.current;
+    const start = input?.selectionStart ?? chatInput.length;
+    const end = input?.selectionEnd ?? chatInput.length;
+    const nextValue = `${chatInput.slice(0, start)}${emoji}${chatInput.slice(end)}`;
+    handleChatInputChange(nextValue);
+    window.requestAnimationFrame(() => {
+      input?.focus();
+      input?.setSelectionRange(start + emoji.length, start + emoji.length);
+    });
+  };
+
+  const handleChatInputKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      void sendChatMessage(chatInput, mediaFile, mediaViewOnce);
+    }
   };
 
   const handleChatInputChange = (value: string) => {
@@ -939,7 +959,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                             </div>
                           )}
                           <div className={`p-3 rounded-2xl text-sm max-w-[80%] shadow-sm ${msg.messageType === "system" ? "bg-orange-50 border border-orange-200 text-orange-900 text-xs" : isMe ? 'bg-emerald-600 text-white rounded-br-sm' : 'bg-white border border-gray-200 text-gray-800 rounded-bl-sm'}`}>
-                            {msg.messageType === "sticker" ? <span className="text-5xl leading-none" role="img" aria-label="Sticker">{msg.content}</span> : msg.content}
+                            {msg.messageType === "sticker" ? <span className="text-5xl leading-none" role="img" aria-label="Sticker">{msg.content}</span> : <span className="whitespace-pre-wrap break-words">{msg.content}</span>}
                             <MessageAttachment message={msg} isMine={isMe} />
                             <time className={`mt-1 block text-[9px] ${isMe ? "text-white/65" : "text-gray-400"}`} dateTime={msg.createdAt}>
                               {new Date(msg.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
@@ -974,7 +994,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {(emojiMode === "emoji" ? ["😀", "😂", "🥰", "👍", "🙏", "🌿", "🌍", "🦋", "🐘", "🔥"] : ["🌱", "🐘", "🦋", "🌍", "🌳", "💚"]).map((emoji) => (
-                        <button key={emoji} type="button" aria-label={emojiMode === "sticker" ? `Send ${emoji} sticker` : `Insert ${emoji}`} onClick={() => emojiMode === "sticker" ? sendChatMessage(emoji, null, false, true) : setChatInput((value) => `${value}${emoji}`)} className={`${emojiMode === "sticker" ? "text-3xl" : "text-xl"} rounded-lg p-1 hover:bg-emerald-50`}>
+                        <button key={emoji} type="button" aria-label={emojiMode === "sticker" ? `Send ${emoji} sticker` : `Insert ${emoji}`} onClick={() => emojiMode === "sticker" ? void sendChatMessage(emoji, null, false, true) : insertChatEmoji(emoji)} className={`${emojiMode === "sticker" ? "text-3xl" : "text-xl"} rounded-lg p-1 hover:bg-emerald-50`}>
                           {emoji}
                         </button>
                       ))}
@@ -982,29 +1002,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   </div>
                 )}
                 <form onSubmit={handleSendMessage} className="p-3 bg-white border-t border-gray-200 flex items-center gap-2">
-                  {chatMode === "snap" ? (
-                    <input
-                      ref={capturePhotoInputRef}
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      onChange={handleMediaSelection}
-                      className="hidden"
-                    />
-                  ) : null}
+                  <input
+                    ref={capturePhotoInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handleMediaSelection}
+                    className="hidden"
+                  />
                   <input ref={mediaInputRef} type="file" accept="image/*,video/*" onChange={handleMediaSelection} className="hidden" />
-                  {chatMode === "snap" ? (
-                    <button
-                      type="button"
-                      onClick={() => capturePhotoInputRef.current?.click()}
-                      disabled={isSending || isUploadingMedia}
-                      aria-label="Take a photo snap"
-                      title="Take a photo snap"
-                      className="rounded-full p-2 text-gray-500 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-50"
-                    >
-                      <Camera className="h-5 w-5" />
-                    </button>
-                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => capturePhotoInputRef.current?.click()}
+                    disabled={isSending || isUploadingMedia}
+                    aria-label={chatMode === "snap" ? "Take a photo snap" : "Take a photo"}
+                    title={chatMode === "snap" ? "Take a photo snap" : "Take a photo"}
+                    className="rounded-full p-2 text-gray-500 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-50"
+                  >
+                    <Camera className="h-5 w-5" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => mediaInputRef.current?.click()}
@@ -1018,10 +1034,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   <button type="button" onClick={() => setIsEmojiPickerOpen((open) => !open)} aria-label="Emoji and stickers" title="Emoji and stickers" className="p-2 text-gray-500 hover:bg-emerald-50 hover:text-emerald-700 rounded-full">
                     <Smile className="h-5 w-5" />
                   </button>
-                  <input 
-                    type="text" 
+                  <textarea
+                    ref={chatInputRef}
+                    rows={1}
                     placeholder={chatMode === "snap" ? "Add a caption (optional)..." : "Type a message..."}
-                    className="flex-1 bg-gray-100 border-transparent focus:bg-white focus:border-emerald-500 focus:ring-0 text-sm rounded-full px-4 py-2 outline-none transition"
+                    aria-label="Message. Press Enter for a new line or Ctrl+Enter to send."
+                    title="Press Enter for a new line or Ctrl+Enter to send."
+                    onKeyDown={handleChatInputKeyDown}
+                    className="max-h-28 min-w-0 flex-1 resize-none overflow-y-auto bg-gray-100 border-transparent focus:bg-white focus:border-emerald-500 focus:ring-0 text-sm rounded-2xl px-4 py-2 outline-none transition"
                     value={chatInput}
                     onChange={(e) => handleChatInputChange(e.target.value)}
                     disabled={isSending || isUploadingMedia}

@@ -33,9 +33,7 @@ export default function WckCardPage() {
   useEffect(() => stopPolling, []);
   const [paymentPhone, setPaymentPhone] = useState("");
   
-  // NEW: Dynamic fee configuration 
-  // Age-based pricing: Under 23 = 100, Over 23 = 230
-  const [feeConfig, setFeeConfig] = useState({ wck1: 200, wck2: 350, wck4: 600 });
+  const [feeRates, setFeeRates] = useState({ under23: 100, over23: 230 });
   const [selectedFeeAmount, setSelectedFeeAmount] = useState<number>(100);
   const [paymentAmount, setPaymentAmount] = useState<number>(100);
   const [paymentBalance, setPaymentBalance] = useState<number | null>(null);
@@ -48,18 +46,27 @@ export default function WckCardPage() {
       setFormData(prev => ({ ...prev, fullName: user.fullName || "" }));
       Promise.all([
         fetch(`/api/wck-card?clerkId=${user.id}`).then(res => res.json()),
-        fetch("/api/admin/fees").then(res => res.ok ? res.json() : null)
+        fetch("/api/admin/fees", { cache: "no-store" }).then(res => res.ok ? res.json() : null)
       ]).then(([applicationData, feeData]) => {
         const application = applicationData?.application;
         if (application) {
           setExistingApp(application);
           setPaymentPhone(application.phone);
+          setFormData((previous) => ({
+            ...previous,
+            ageBracket: application.ageBracket || previous.ageBracket,
+          }));
         }
-        const isOver23 = application?.ageBracket === "23 years and above" || formData.ageBracket === "23 years and above";
-        const configuredAmount = isOver23 ? feeData?.wckOver23 : feeData?.wckUnder23;
-        if (configuredAmount) {
-          setSelectedFeeAmount(Number(configuredAmount));
-          setPaymentAmount(Number(configuredAmount));
+        if (feeData) {
+          const under23 = Number(feeData.wckUnder23);
+          const over23 = Number(feeData.wckOver23);
+          if (Number.isFinite(under23) && Number.isFinite(over23)) {
+            setFeeRates({ under23, over23 });
+            const isOver23 = (application?.ageBracket || formData.ageBracket) === "23 years and above";
+            const configuredAmount = isOver23 ? over23 : under23;
+            setSelectedFeeAmount(configuredAmount);
+            setPaymentAmount(configuredAmount);
+          }
         }
       }).catch(err => console.error(err)).finally(() => setLoadingApp(false));
     }
@@ -70,11 +77,11 @@ export default function WckCardPage() {
     const age = e.target.value;
     setFormData({ ...formData, ageBracket: age });
     if (age === "23 years and above") {
-      setSelectedFeeAmount(230);
-      setPaymentAmount(230);
+      setSelectedFeeAmount(feeRates.over23);
+      setPaymentAmount(feeRates.over23);
     } else {
-      setSelectedFeeAmount(100);
-      setPaymentAmount(100);
+      setSelectedFeeAmount(feeRates.under23);
+      setPaymentAmount(feeRates.under23);
     }
   };
 
@@ -271,7 +278,7 @@ export default function WckCardPage() {
             <div className="text-xs space-y-1">
               <p className="font-bold text-sm text-emerald-200">Application Requirements</p>
               <p className="text-emerald-100 leading-relaxed">
-                Fill out your details below. You can complete the card fee securely via M-Pesa immediately after submitting your details. WCK membership fees are strictly KES 100 for members below 23 years, and KES 230 for 23 years and above.
+                Fill out your details below. You can complete the card fee securely via M-Pesa immediately after submitting your details. The current card fee is KES {feeRates.under23} for members below 23 years, and KES {feeRates.over23} for 23 years and above.
               </p>
             </div>
           </div>
@@ -312,8 +319,8 @@ export default function WckCardPage() {
                   onChange={handleAgeChange}
                   className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:border-emerald-600 outline-none transition appearance-none bg-white"
                 >
-                  <option value="Below 23 years">Below 23 years (KES 100)</option>
-                  <option value="23 years and above">23 years and above (KES 230)</option>
+                  <option value="Below 23 years">Below 23 years (KES {feeRates.under23})</option>
+                  <option value="23 years and above">23 years and above (KES {feeRates.over23})</option>
                 </select>
               </div>
             </div>
