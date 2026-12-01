@@ -13,6 +13,7 @@ type PublicSharedList = {
   title: string;
   description: string;
   category: "event" | "project";
+  maxSlots?: number;
   fields: { key: string; label: string; required: boolean }[];
   rows: { id: string; values: Record<string, string> }[];
 };
@@ -48,7 +49,7 @@ export async function GET(
   try {
     await connectToDatabase();
     const list = await SharedList.findOne({ slug: params.slug })
-      .select("title description category fields rows")
+      .select("title description category maxSlots fields rows")
       .lean<PublicSharedList>();
     if (!list) return errorResponse("This shared list could not be found.", 404);
     return NextResponse.json(
@@ -57,6 +58,7 @@ export async function GET(
           title: list.title,
           description: list.description,
           category: list.category,
+          maxSlots: list.maxSlots || MAX_ROWS,
           fields: list.fields,
           rows: list.rows,
         },
@@ -81,7 +83,7 @@ export async function POST(
     if (!ROW_ID_PATTERN.test(rowId)) return errorResponse("The new row is invalid.", 400);
 
     await connectToDatabase();
-    const list = await SharedList.findOne({ slug: params.slug }).select("fields rows");
+    const list = await SharedList.findOne({ slug: params.slug }).select("fields rows maxSlots");
     if (!list) return errorResponse("This shared list could not be found.", 404);
     const values = cleanValues(body.values, list.fields);
     if (!values) return errorResponse("One or more cell values are invalid.", 400);
@@ -99,12 +101,22 @@ export async function POST(
       const row = updatedList?.rows.find((entry: any) => entry.id === rowId);
       return NextResponse.json({ row });
     }
-    if (list.rows.length >= MAX_ROWS) {
-      return errorResponse(`This list has reached its ${MAX_ROWS}-row limit.`, 409);
+    const maxSlots = Number(list.maxSlots) || MAX_ROWS;
+    if (list.rows.length >= maxSlots) {
+      return errorResponse("All registration slots for this list are full.", 409);
     }
 
     const updatedList = await SharedList.findOneAndUpdate(
-      { slug: params.slug, "rows.id": { $ne: rowId } },
+      {
+        slug: params.slug,
+        "rows.id": { $ne: rowId },
+        $expr: {
+          $lt: [
+            { $size: { $ifNull: ["$rows", []] } },
+            { $ifNull: ["$maxSlots", MAX_ROWS] },
+          ],
+        },
+      },
       { $push: { rows: { id: rowId, values } } },
       { new: true }
     ).select("rows");
@@ -113,7 +125,13 @@ export async function POST(
       (await SharedList.findOne({ slug: params.slug, "rows.id": rowId }).select("rows"))?.rows.find(
         (entry: any) => entry.id === rowId
       );
-    if (!row) return errorResponse("Could not save this row. Please try again.", 500);
+    if (!row) {
+      const currentList = await SharedList.findOne({ slug: params.slug }).select("rows maxSlots");
+      if (currentList && currentList.rows.length >= (Number(currentList.maxSlots) || MAX_ROWS)) {
+        return errorResponse("All registration slots for this list are full.", 409);
+      }
+      return errorResponse("Could not save this row. Please try again.", 500);
+    }
     return NextResponse.json({ row }, { status: 201 });
   } catch (error) {
     console.error("Could not create public shared-list row:", error);

@@ -6,6 +6,7 @@ const SharedListSchema = new mongoose.Schema(
     title: { type: String, required: true, trim: true, maxlength: 120 },
     description: { type: String, default: "", maxlength: 2000 },
     category: { type: String, enum: ["event", "project"], required: true },
+    maxSlots: { type: Number, required: true, min: 1, max: 250, default: 250 },
     fields: {
       type: [{ key: String, label: String, required: Boolean }],
       required: true,

@@ -12,6 +12,7 @@ type SharedListData = {
   title: string;
   description: string;
   category: "event" | "project";
+  maxSlots: number;
   fields: ListField[];
   rows: ListRow[];
 };
@@ -159,6 +160,7 @@ export default function SharedListPage({ slug }: { slug: string }) {
       if (pendingRef.current.size === 0) setSaveState("saved");
     } catch (saveError) {
       console.error("Shared-list autosave failed:", saveError);
+      setError(saveError instanceof Error ? saveError.message : "Could not save this change. Please retry.");
       setSaveState("error");
     }
   }, [setRowsSynced, slug]);
@@ -184,6 +186,10 @@ export default function SharedListPage({ slug }: { slug: string }) {
   const handleCellChange = (row: ListRow | null, field: ListField, value: string) => {
     let rowId = row?.id;
     if (!rowId) {
+      if (list && rowsRef.current.length >= list.maxSlots) {
+        setError("All registration slots for this list are full. Existing entries can still be edited.");
+        return;
+      }
       rowId = crypto.randomUUID();
       setRowsSynced((current) => [...current, { id: rowId!, values: { [field.key]: value }, localNew: true }]);
     } else {
@@ -199,8 +205,8 @@ export default function SharedListPage({ slug }: { slug: string }) {
   };
 
   const addRow = async () => {
-    if (!list || rowsRef.current.length >= 250) {
-      setError("This list has reached its 250-row limit.");
+    if (!list || rowsRef.current.length >= list.maxSlots) {
+      setError("All registration slots for this list are full.");
       return;
     }
     setAddingRow(true);
@@ -303,20 +309,30 @@ export default function SharedListPage({ slug }: { slug: string }) {
                 </div>
               </div>
               {list.description ? <p className="mt-3 max-w-3xl whitespace-pre-wrap text-sm leading-relaxed text-gray-600">{list.description}</p> : null}
-              <p className="mt-3 text-xs text-gray-500">Anyone with this link can add or edit entries. Changes are shared live.</p>
+              <p className="mt-3 text-xs text-gray-500">
+                Anyone with this link can add or edit entries. Changes are shared live.
+              </p>
+              {rows.length >= list.maxSlots ? (
+                <p role="status" className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">
+                  Registration is closed because all {list.maxSlots} slots are taken. Existing entries can still be edited.
+                </p>
+              ) : null}
             </div>
 
             {error && list ? <p role="alert" className="mx-5 mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 sm:mx-7">{error}</p> : null}
 
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 sm:px-7">
-              <p className="text-xs font-semibold text-gray-500">{rows.length} row{rows.length === 1 ? "" : "s"} · {list.fields.length} fields</p>
+              <p className="text-xs font-semibold text-gray-500">
+                {rows.length} of {list.maxSlots} slots taken · {list.fields.length} fields
+              </p>
               <button
                 type="button"
                 onClick={() => void addRow()}
-                disabled={addingRow || rows.length >= 250}
+                disabled={addingRow || rows.length >= list.maxSlots}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
               >
-                {addingRow ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add row
+                {addingRow ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                {rows.length >= list.maxSlots ? "No slots available" : "Add row"}
               </button>
             </div>
 

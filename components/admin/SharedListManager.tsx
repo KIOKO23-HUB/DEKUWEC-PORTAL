@@ -10,6 +10,7 @@ type SharedList = {
   category: "event" | "project";
   fields: ListField[];
   rowCount: number;
+  maxSlots: number;
   createdAt: string;
 };
 
@@ -22,6 +23,7 @@ export default function SharedListManager({ onUnauthorized }: { onUnauthorized: 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState<"event" | "project">("event");
+  const [maxSlots, setMaxSlots] = useState(30);
   const [fields, setFields] = useState([{ label: "Full name", required: true }]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -59,7 +61,7 @@ export default function SharedListManager({ onUnauthorized }: { onUnauthorized: 
       const response = await fetch("/api/admin/shared-lists", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, description, category, fields }),
+        body: JSON.stringify({ title, description, category, maxSlots, fields }),
       });
       const data = await response.json();
       if (response.status === 401) onUnauthorized();
@@ -68,6 +70,7 @@ export default function SharedListManager({ onUnauthorized }: { onUnauthorized: 
       setTitle("");
       setDescription("");
       setCategory("event");
+      setMaxSlots(30);
       setFields([{ label: "Full name", required: true }]);
       setNotice("List created. Copy its public link below to share it.");
     } catch (createError) {
@@ -78,7 +81,8 @@ export default function SharedListManager({ onUnauthorized }: { onUnauthorized: 
   };
 
   const copyLink = async (slug: string) => {
-    const url = `${window.location.origin}/lists/${slug}`;
+    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || window.location.origin;
+    const url = new URL(`/list/${slug}`, baseUrl).toString();
     try {
       await navigator.clipboard.writeText(url);
       setCopiedSlug(slug);
@@ -143,6 +147,21 @@ export default function SharedListManager({ onUnauthorized }: { onUnauthorized: 
             </select>
           </label>
         </div>
+
+        <label className="block text-xs font-bold text-emerald-950 sm:max-w-xs">
+          Registration slots
+          <input
+            type="number"
+            min={1}
+            max={250}
+            step={1}
+            required
+            value={maxSlots}
+            onChange={(event) => setMaxSlots(Number(event.target.value))}
+            className={`${inputClass} mt-1 font-normal`}
+          />
+          <span className="mt-1 block font-normal text-gray-500">The list closes automatically when all slots are taken (maximum 250).</span>
+        </label>
 
         <label className="block text-xs font-bold text-emerald-950">
           Instructions or details (optional)
@@ -235,13 +254,14 @@ export default function SharedListManager({ onUnauthorized }: { onUnauthorized: 
         ) : (
           <div className="space-y-2">
             {lists.map((list) => {
-              const url = `/lists/${list.slug}`;
+              const baseUrl = process.env.NEXT_PUBLIC_APP_URL || window.location.origin;
+              const url = new URL(`/list/${list.slug}`, baseUrl).toString();
               return (
                 <div key={list.slug} className="flex flex-col gap-3 rounded-xl border border-gray-200 p-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold text-gray-900">{list.title}</p>
                     <p className="text-xs text-gray-500">
-                      {list.category === "event" ? "Event" : "Project"} · {list.rowCount} row{list.rowCount === 1 ? "" : "s"} · {list.fields.length} fields
+                      {list.category === "event" ? "Event" : "Project"} · {list.rowCount}/{list.maxSlots} slots · {list.fields.length} fields
                     </p>
                     <a href={url} target="_blank" rel="noreferrer" className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-xs font-semibold text-emerald-700 hover:underline">
                       {url} <ExternalLink className="h-3 w-3 shrink-0" />

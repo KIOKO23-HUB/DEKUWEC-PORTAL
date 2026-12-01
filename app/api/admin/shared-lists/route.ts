@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
   try {
     await connectToDatabase();
     const lists = await SharedList.find({})
-      .select("slug title category fields rows createdAt")
+      .select("slug title category fields rows maxSlots createdAt")
       .sort({ createdAt: -1 })
       .lean();
     return NextResponse.json({
@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
         category: list.category,
         fields: list.fields,
         rowCount: list.rows?.length || 0,
+        maxSlots: list.maxSlots || 250,
         createdAt: list.createdAt,
       })),
     });
@@ -43,6 +44,7 @@ export async function POST(request: NextRequest) {
     const title = typeof body.title === "string" ? body.title.trim() : "";
     const description = typeof body.description === "string" ? body.description.trim() : "";
     const category = body.category;
+    const maxSlots = Number(body.maxSlots);
     const submittedFields = Array.isArray(body.fields) ? body.fields : [];
 
     if (!title || title.length > 120) {
@@ -53,6 +55,9 @@ export async function POST(request: NextRequest) {
     }
     if (category !== "event" && category !== "project") {
       return NextResponse.json({ error: "Choose whether this list is for an event or project." }, { status: 400 });
+    }
+    if (!Number.isInteger(maxSlots) || maxSlots < 1 || maxSlots > 250) {
+      return NextResponse.json({ error: "Choose between 1 and 250 registration slots." }, { status: 400 });
     }
     if (submittedFields.length < 1 || submittedFields.length > 40) {
       return NextResponse.json({ error: "Add between 1 and 40 fields to the list." }, { status: 400 });
@@ -79,6 +84,7 @@ export async function POST(request: NextRequest) {
       title,
       description,
       category,
+      maxSlots,
       fields,
     });
 
@@ -90,6 +96,7 @@ export async function POST(request: NextRequest) {
           category: list.category,
           fields: list.fields,
           rowCount: 0,
+          maxSlots: list.maxSlots,
           createdAt: list.createdAt,
         },
       },
