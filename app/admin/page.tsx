@@ -13,6 +13,7 @@ import {
 import { optimizedImage } from "@/lib/image";
 import { uploadImage } from "@/lib/clientUpload";
 import type { PosterTemplate } from "@/lib/poster";
+import SharedListManager from "@/components/admin/SharedListManager";
 
 const EMPTY_EVENT_FORM = () => ({
   title: "",
@@ -2149,6 +2150,13 @@ export default function DekuwecAdminDashboard() {
                   </button>
                 </form>
               </div>
+
+              <SharedListManager
+                onUnauthorized={() => {
+                  sessionStorage.removeItem("dekuwec_admin_auth");
+                  setIsAuthenticated(false);
+                }}
+              />
 
               {/* Manage Existing Events */}
               <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-gray-100">

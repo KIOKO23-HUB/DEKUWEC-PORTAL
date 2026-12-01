@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
+import { ADMIN_SESSION_COOKIE } from "@/lib/adminAuth";
 import AdminLog from "@/models/AdminLog";
 
 export async function POST(req: Request) {
@@ -37,7 +38,15 @@ export async function POST(req: Request) {
           { upsert: true, new: true }
         );
       }
-      return NextResponse.json({ success: true }, { status: 200 });
+      const response = NextResponse.json({ success: true }, { status: 200 });
+      response.cookies.set(ADMIN_SESSION_COOKIE, expectedKey, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict",
+        path: "/",
+        maxAge: 60 * 60 * 12,
+      });
+      return response;
     } else {
       return NextResponse.json({ error: "Invalid Security Key" }, { status: 401 });
     }
