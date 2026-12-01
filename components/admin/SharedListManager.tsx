@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Copy, ExternalLink, Loader2, Plus, Trash2 } from "lucide-react";
+import { Check, Copy, Download, ExternalLink, Loader2, Plus, Trash2 } from "lucide-react";
 
 type ListField = { key: string; label: string; required: boolean };
 type SharedList = {
@@ -14,9 +14,20 @@ type SharedList = {
   createdAt: string;
 };
 
+type ExportList = {
+  title: string;
+  fields: ListField[];
+  rows: { values: Record<string, string> }[];
+};
+
 const FIELD_LIMIT = 40;
 const inputClass =
   "w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500";
+
+function csvCell(value: string) {
+  const safeValue = /^[\t\r ]*[=+\-@]/.test(value) ? `'${value}` : value;
+  return `"${safeValue.replace(/"/g, '""')}"`;
+}
 
 export default function SharedListManager({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [lists, setLists] = useState<SharedList[]>([]);
@@ -28,6 +39,7 @@ export default function SharedListManager({ onUnauthorized }: { onUnauthorized: 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [busySlug, setBusySlug] = useState("");
+  const [downloadingSlug, setDownloadingSlug] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [copiedSlug, setCopiedSlug] = useState("");
@@ -109,6 +121,40 @@ export default function SharedListManager({ onUnauthorized }: { onUnauthorized: 
       setError(deleteError instanceof Error ? deleteError.message : "Could not delete this list.");
     } finally {
       setBusySlug("");
+    }
+  };
+
+  const downloadList = async (list: SharedList) => {
+    setDownloadingSlug(list.slug);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch(`/api/public/shared-lists/${list.slug}`, { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not download this list.");
+
+      const exportList = data.list as ExportList;
+      const lines = [
+        exportList.fields.map((field) => csvCell(field.label)).join(","),
+        ...exportList.rows.map((row) =>
+          exportList.fields.map((field) => csvCell(row.values[field.key] || "")).join(",")
+        ),
+      ];
+      const csv = `\uFEFF${lines.join("\r\n")}`;
+      const blobUrl = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      const anchor = document.createElement("a");
+      const filename = list.title.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").trim() || "shared-list";
+      anchor.href = blobUrl;
+      anchor.download = `${filename}-${list.slug.slice(0, 8)}.csv`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(blobUrl);
+      setNotice(`Downloaded the latest entries for "${list.title}".`);
+    } catch (downloadError) {
+      setError(downloadError instanceof Error ? downloadError.message : "Could not download this list.");
+    } finally {
+      setDownloadingSlug("");
     }
   };
 
@@ -268,6 +314,15 @@ export default function SharedListManager({ onUnauthorized }: { onUnauthorized: 
                     </a>
                   </div>
                   <div className="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void downloadList(list)}
+                      disabled={downloadingSlug === list.slug}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50"
+                    >
+                      {downloadingSlug === list.slug ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                      Download CSV
+                    </button>
                     <button
                       type="button"
                       onClick={() => void copyLink(list.slug)}
