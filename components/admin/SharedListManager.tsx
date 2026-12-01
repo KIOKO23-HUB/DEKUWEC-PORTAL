@@ -14,20 +14,13 @@ type SharedList = {
   createdAt: string;
 };
 
-type ExportList = {
-  title: string;
-  fields: ListField[];
-  rows: { values: Record<string, string> }[];
+type ApiError = {
+  error?: string;
 };
 
 const FIELD_LIMIT = 40;
 const inputClass =
   "w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500";
-
-function csvCell(value: string) {
-  const safeValue = /^[\t\r ]*[=+\-@]/.test(value) ? `'${value}` : value;
-  return `"${safeValue.replace(/"/g, '""')}"`;
-}
 
 export default function SharedListManager({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [lists, setLists] = useState<SharedList[]>([]);
@@ -129,28 +122,22 @@ export default function SharedListManager({ onUnauthorized }: { onUnauthorized: 
     setError("");
     setNotice("");
     try {
-      const response = await fetch(`/api/public/shared-lists/${list.slug}`, { cache: "no-store" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not download this list.");
+      const response = await fetch(`/api/admin/shared-lists/${list.slug}/pdf`, { cache: "no-store" });
+      if (response.status === 401) onUnauthorized();
+      if (!response.ok) {
+        const data = (await response.json()) as ApiError;
+        throw new Error(data.error || "Could not download this list.");
+      }
 
-      const exportList = data.list as ExportList;
-      const lines = [
-        exportList.fields.map((field) => csvCell(field.label)).join(","),
-        ...exportList.rows.map((row) =>
-          exportList.fields.map((field) => csvCell(row.values[field.key] || "")).join(",")
-        ),
-      ];
-      const csv = `\uFEFF${lines.join("\r\n")}`;
-      const blobUrl = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      const blobUrl = URL.createObjectURL(await response.blob());
       const anchor = document.createElement("a");
-      const filename = list.title.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").trim() || "shared-list";
       anchor.href = blobUrl;
-      anchor.download = `${filename}-${list.slug.slice(0, 8)}.csv`;
+      anchor.download = `${list.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "shared-list"}-${list.slug.slice(0, 8)}.pdf`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(blobUrl);
-      setNotice(`Downloaded the latest entries for "${list.title}".`);
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+      setNotice(`Downloaded the latest entries for "${list.title}" as a PDF.`);
     } catch (downloadError) {
       setError(downloadError instanceof Error ? downloadError.message : "Could not download this list.");
     } finally {
@@ -321,7 +308,7 @@ export default function SharedListManager({ onUnauthorized }: { onUnauthorized: 
                       className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50"
                     >
                       {downloadingSlug === list.slug ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                      Download CSV
+                      Download PDF
                     </button>
                     <button
                       type="button"
