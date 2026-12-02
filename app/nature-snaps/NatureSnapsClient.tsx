@@ -22,6 +22,7 @@ import GoogleContinueButton from "@/components/GoogleContinueButton";
 import NotifyForm from "@/components/NotifyForm";
 import ReelsFeed, { type ReelItem } from "@/components/media/ReelsFeed";
 import SnapComposer from "@/components/media/SnapComposer";
+import { useSavedSnaps } from "@/components/media/useSavedSnaps";
 import { optimizedImage } from "@/lib/image";
 
 type Snap = {
@@ -36,6 +37,7 @@ type Snap = {
   fullName?: string;
   userProfilePic?: string;
   clerkId?: string;
+  source?: "official" | "community";
   type?: "winner" | "honourable" | "top_submission";
   kind?: "reel" | "story";
   expiresAt?: string;
@@ -56,6 +58,7 @@ const typeLabel = (type?: string) => {
 
 export default function NatureSnapsClient() {
   const { user, isLoaded, isSignedIn } = useUser();
+  const { savedItemIds, toggleSaved } = useSavedSnaps(!!isSignedIn);
   const [official, setOfficial] = useState<Snap[]>([]);
   const [community, setCommunity] = useState<Snap[]>([]);
   const [loading, setLoading] = useState(true);
@@ -97,6 +100,7 @@ export default function NatureSnapsClient() {
       authorName: snap.fullName || snap.photographer || "DEKUWEC member",
       authorAvatar: snap.userProfilePic,
       authorId: snap.clerkId,
+      source: officialSnap ? "official" : "community",
       subtitle: officialSnap
         ? typeLabel(snap.type)
         : snap.kind === "story"
@@ -277,6 +281,13 @@ export default function NatureSnapsClient() {
           <ReelsFeed
             items={reels}
             currentUserId={user?.id}
+            enableItemMenu
+            savedItemIds={savedItemIds}
+            onSave={async (item) => {
+              if (!requireAuth()) throw new Error("Sign in to save snaps to your account.");
+              return toggleSaved(item);
+            }}
+            onActionMessage={setToast}
             initialOpenId={deepLinkId || undefined}
             storiesTitle="Nature stories"
             onAddStory={() => {

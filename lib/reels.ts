@@ -18,6 +18,7 @@ export type SnapSource = {
   fullName?: string;
   userProfilePic?: string;
   clerkId?: string;
+  source?: "official" | "community";
   type?: "winner" | "honourable" | "top_submission";
   kind?: "reel" | "story";
   expiresAt?: string;
@@ -66,6 +67,7 @@ export function snapToReel(snap: SnapSource, official = false): ReelItem | null 
     authorName: snap.fullName || snap.photographer || "DEKUWEC member",
     authorAvatar: snap.userProfilePic,
     authorId: snap.clerkId,
+    source: official ? "official" : "community",
     subtitle: official ? snapBadge(snap.type) : snap.kind === "story" ? "Story · 7 days" : "Member snap",
     badge: official ? snapBadge(snap.type) : snap.kind === "story" ? "Story · 7 days" : "Member snap",
     caption: snap.caption || snap.description || snap.title,

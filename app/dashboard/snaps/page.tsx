@@ -6,11 +6,13 @@ import Link from "next/link";
 import { Award, Camera, CheckCircle, Loader2, Trophy, Video, Zap } from "lucide-react";
 import ReelsFeed, { type ReelItem } from "@/components/media/ReelsFeed";
 import SnapComposer from "@/components/media/SnapComposer";
+import { useSavedSnaps } from "@/components/media/useSavedSnaps";
 import { snapToReel, type SnapSource } from "@/lib/reels";
 import { optimizedImage } from "@/lib/image";
 
 export default function DashboardSnapsPage() {
   const { user, isLoaded } = useUser();
+  const { savedItemIds, toggleSaved } = useSavedSnaps(isLoaded && !!user);
   const [official, setOfficial] = useState<SnapSource[]>([]);
   const [community, setCommunity] = useState<SnapSource[]>([]);
   const [loading, setLoading] = useState(true);
@@ -149,6 +151,10 @@ export default function DashboardSnapsPage() {
             <ReelsFeed
               items={reels}
               currentUserId={user?.id}
+              enableItemMenu
+              savedItemIds={savedItemIds}
+              onSave={(item) => toggleSaved(item)}
+              onActionMessage={setToast}
               storiesTitle="Campus stories"
               layout="grid"
               compactMobileMedia

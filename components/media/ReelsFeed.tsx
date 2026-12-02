@@ -3,8 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BadgeCheck,
+  Bookmark,
+  BookmarkCheck,
   ChevronLeft,
   ChevronRight,
+  Download,
+  Ellipsis,
   Heart,
   Loader2,
   MessageCircle,
@@ -45,6 +49,7 @@ export type ReelItem = {
   comments?: ReelComment[];
   reposts?: string[];
   href?: string;
+  source?: "official" | "community";
   isStory?: boolean;
   expiresAt?: string;
   eventTitle?: string;
@@ -69,6 +74,10 @@ type ReelsFeedProps = {
   emptyState?: React.ReactNode;
   initialOpenId?: string;
   compactMobileMedia?: boolean;
+  enableItemMenu?: boolean;
+  savedItemIds?: string[];
+  onSave?: (item: ReelItem) => Promise<boolean | void> | boolean | void;
+  onActionMessage?: (message: string) => void;
 };
 
 const timeAgo = (value?: string) => {
@@ -346,6 +355,10 @@ export default function ReelsFeed({
   emptyState,
   initialOpenId,
   compactMobileMedia = false,
+  enableItemMenu = false,
+  savedItemIds = [],
+  onSave,
+  onActionMessage,
 }: ReelsFeedProps) {
   const [local, setLocal] = useState<ReelItem[]>(items);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
@@ -359,6 +372,7 @@ export default function ReelsFeed({
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [burst, setBurst] = useState("");
+  const [menuFor, setMenuFor] = useState<string | null>(null);
   const imageTimer = useRef<number | null>(null);
   const openedInitial = useRef(false);
 
@@ -414,6 +428,7 @@ export default function ReelsFeed({
   const close = useCallback(() => {
     setOpenIndex(null);
     setSheetFor(null);
+    setMenuFor(null);
     setDraft("");
   }, []);
 
@@ -421,6 +436,7 @@ export default function ReelsFeed({
     setPaused(false);
     setProgress(0);
     setSheetFor(null);
+    setMenuFor(null);
     setOpenIndex(index);
   }, []);
 
@@ -428,6 +444,7 @@ export default function ReelsFeed({
     (direction: 1 | -1) => {
       setProgress(0);
       setPaused(false);
+      setMenuFor(null);
       setOpenIndex((index) => {
         if (index === null) return index;
         if (local[index]?.isStory && activeStoryGroup?.stories.length) {
@@ -460,7 +477,7 @@ export default function ReelsFeed({
 
   useEffect(() => {
     // Pause auto-advance while paused, or while reading/writing a comment.
-    if (openIndex === null || !current || sheetFor || paused) return;
+    if (openIndex === null || !current || sheetFor || menuFor || paused) return;
     if (current.kind === "video") return;
     if (imageTimer.current) window.clearTimeout(imageTimer.current);
 
@@ -475,7 +492,7 @@ export default function ReelsFeed({
       window.clearInterval(tick);
       if (imageTimer.current) window.clearTimeout(imageTimer.current);
     };
-  }, [openIndex, current, step, sheetFor, paused]);
+  }, [openIndex, current, step, sheetFor, menuFor, paused]);
 
   const patch = (id: string, updater: (item: ReelItem) => ReelItem) =>
     setLocal((list) => list.map((item) => (item.id === id ? updater(item) : item)));
@@ -526,6 +543,90 @@ export default function ReelsFeed({
       /* dismissed */
     }
     onShare?.(item);
+  };
+
+  const download = async (item: ReelItem) => {
+    try {
+      const name = (item.caption || item.authorName || "dekuwec-snap")
+        .normalize("NFKD")
+        .replace(/[^a-z0-9_-]+/gi, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 60) || "dekuwec-snap";
+      const url = `/api/public/snaps/download?url=${encodeURIComponent(item.src)}&name=${encodeURIComponent(name)}`;
+      const response = await fetch(url);
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || "Could not download this snap.");
+      }
+      const blobUrl = URL.createObjectURL(await response.blob());
+      const anchor = document.createElement("a");
+      anchor.href = blobUrl;
+      anchor.download = `${name}.${response.headers.get("content-type")?.split("/")[1]?.split(";")[0] || "media"}`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+      onActionMessage?.("Snap download started.");
+    } catch (error) {
+      onActionMessage?.(error instanceof Error ? error.message : "Could not download this snap.");
+    } finally {
+      setMenuFor(null);
+    }
+  };
+
+  const save = async (item: ReelItem) => {
+    try {
+      const saved = await onSave?.(item);
+      onActionMessage?.(
+        typeof saved === "boolean" ? (saved ? "Snap saved to your account." : "Removed from your saved items.")
+          : savedItemIds.includes(`${item.source}:${item.id}`)
+          ? "Removed from your saved items."
+          : "Snap saved to your account."
+      );
+    } catch (error) {
+      onActionMessage?.(error instanceof Error ? error.message : "Could not save this snap.");
+    } finally {
+      setMenuFor(null);
+    }
+  };
+
+  const itemMenu = (item: ReelItem, placement = "right-2 top-2") => {
+    if (!enableItemMenu) return null;
+    const saved = savedItemIds.includes(`${item.source}:${item.id}`);
+    return (
+      <div className={`absolute ${placement} z-30`} onClick={(event) => event.stopPropagation()}>
+        <button
+          type="button"
+          aria-label="Snap options"
+          aria-expanded={menuFor === item.id}
+          onClick={() => setMenuFor((currentMenu) => (currentMenu === item.id ? null : item.id))}
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-black/65 text-white shadow backdrop-blur transition hover:bg-black/85"
+        >
+          <Ellipsis className="h-5 w-5" />
+        </button>
+        {menuFor === item.id ? (
+          <div className="absolute right-0 mt-1 min-w-48 overflow-hidden rounded-xl border border-white/10 bg-white p-1 text-slate-800 shadow-xl">
+            {onSave ? (
+              <button
+                type="button"
+                onClick={() => void save(item)}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-bold hover:bg-emerald-50"
+              >
+                {saved ? <BookmarkCheck className="h-4 w-4 text-emerald-700" /> : <Bookmark className="h-4 w-4" />}
+                {saved ? "Remove from saved items" : "Save to your account"}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void download(item)}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-bold hover:bg-emerald-50"
+            >
+              <Download className="h-4 w-4" /> Download snap
+            </button>
+          </div>
+        ) : null}
+      </div>
+    );
   };
 
   const submitComment = async (item: ReelItem) => {
@@ -700,31 +801,33 @@ export default function ReelsFeed({
       {layout === "grid" ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {local.map((item, index) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => openAt(index)}
-              className="group relative aspect-[4/5] overflow-hidden rounded-2xl bg-emerald-950 text-left"
-            >
-              <Thumb
-                item={item}
-                width={600}
-                alt={item.caption || item.authorName}
-                className={`h-full w-full transition duration-500 group-hover:scale-105 ${
-                  item.kind === "video" ? "object-cover" : "object-contain"
-                }`}
-                priority={index < 2}
-              />
-              <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
-              <span className="absolute bottom-2 left-2 right-2 line-clamp-2 text-[11px] font-bold text-white">
-                {item.caption || item.authorName}
-              </span>
-              {item.kind === "video" ? (
-                <span className="absolute right-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-bold text-white">
-                  12s
+            <article key={item.id} className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-emerald-950">
+              <button
+                type="button"
+                onClick={() => openAt(index)}
+                className="group absolute inset-0 w-full text-left"
+              >
+                <Thumb
+                  item={item}
+                  width={600}
+                  alt={item.caption || item.authorName}
+                  className={`h-full w-full transition duration-500 group-hover:scale-105 ${
+                    item.kind === "video" ? "object-cover" : "object-contain"
+                  }`}
+                  priority={index < 2}
+                />
+                <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
+                <span className="absolute bottom-2 left-2 right-2 line-clamp-2 text-[11px] font-bold text-white">
+                  {item.caption || item.authorName}
                 </span>
-              ) : null}
-            </button>
+                {item.kind === "video" ? (
+                  <span className="absolute right-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-bold text-white">
+                    12s
+                  </span>
+                ) : null}
+              </button>
+              {itemMenu(item)}
+            </article>
           ))}
         </div>
       ) : (
@@ -734,7 +837,7 @@ export default function ReelsFeed({
             return (
               <article
                 key={item.id}
-                className="card card-hover animate-rise overflow-hidden"
+                className="card card-hover animate-rise relative overflow-hidden"
                 style={{ animationDelay: `${Math.min(index, 5) * 45}ms` }}
               >
                 <div className="flex items-center gap-3 px-4 py-3">
@@ -753,8 +856,9 @@ export default function ReelsFeed({
                       {timeAgo(item.createdAt) ? ` · ${timeAgo(item.createdAt)}` : ""}
                     </p>
                   </div>
+                  {itemMenu(item, "right-3 top-2")}
                   {item.kind === "video" ? (
-                    <span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-black uppercase tracking-wide text-emerald-700">
+                    <span className="ml-auto mr-10 rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-black uppercase tracking-wide text-emerald-700">
                       {item.isStory ? "Story" : item.eventTitle ? "Event video" : "Video snap"}
                     </span>
                   ) : null}
@@ -904,6 +1008,7 @@ export default function ReelsFeed({
                   <X className="h-4 w-4" />
                 </button>
               </div>
+              {itemMenu(current, "right-3 top-16")}
 
               {/* Prominent hint when the browser blocked sound autoplay */}
               {current.kind === "video" && muted ? (

@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useUser } from "@clerk/nextjs";
+import Link from "next/link";
 import { optimizedImage } from "@/lib/image";
+import { useSavedSnaps } from "@/components/media/useSavedSnaps";
 import { 
-  UploadCloud, Mail, BookOpen, GraduationCap, Loader2, Save, 
+  UploadCloud, Mail, BookOpen, GraduationCap, Loader2, Save, Bookmark,
   Calendar, Camera, CreditCard, Award, CheckCircle, ShoppingBag 
 } from "lucide-react";
 
@@ -23,6 +25,9 @@ interface ActivityState {
 
 export default function ComprehensiveAccountPage() {
   const { user, isLoaded } = useUser();
+  const { entries: savedSnaps, loading: savedSnapsLoading, error: savedSnapsError, toggleSaved } =
+    useSavedSnaps(isLoaded && !!user);
+  const [savedSnapActionError, setSavedSnapActionError] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -287,6 +292,80 @@ export default function ComprehensiveAccountPage() {
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+            </div>
+
+            <div className="sm:col-span-2 bg-white border border-gray-200 rounded-3xl p-6 shadow-sm">
+              <h3 className="text-lg font-bold text-emerald-950 flex items-center gap-2 mb-4">
+                <Bookmark className="h-5 w-5 text-emerald-600" /> Saved Snaps
+              </h3>
+              {savedSnapsError || savedSnapActionError ? (
+                <p role="alert" className="text-sm text-rose-600">{savedSnapsError || savedSnapActionError}</p>
+              ) : savedSnapsLoading ? (
+                <div className="flex items-center gap-2 text-sm text-gray-500">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Loading saved snaps…
+                </div>
+              ) : savedSnaps.length === 0 ? (
+                <p className="text-sm text-gray-400">
+                  Snaps you save from the three-dot menu will appear here.
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+                  {savedSnaps.map((entry) => {
+                    const snap = entry.snap;
+                    const mediaUrl = snap.mediaType === "video" || snap.videoUrl
+                      ? snap.videoUrl || snap.imageUrl || ""
+                      : snap.imageUrl || "";
+                    return (
+                      <article key={`${entry.source}:${entry.snapId}`} className="overflow-hidden rounded-xl border border-gray-200">
+                        {snap.mediaType === "video" || snap.videoUrl ? (
+                          <video
+                            src={mediaUrl}
+                            poster={optimizedImage(snap.imageUrl, 400)}
+                            controls
+                            playsInline
+                            preload="metadata"
+                            className="aspect-square w-full bg-black object-cover"
+                          />
+                        ) : (
+                          <Link href={`/nature-snaps?snap=${entry.snapId}`} className="block">
+                            <img
+                              src={optimizedImage(snap.imageUrl, 400)}
+                              alt={snap.caption || snap.title || "Saved nature snap"}
+                              className="aspect-square w-full object-cover"
+                              loading="lazy"
+                            />
+                          </Link>
+                        )}
+                        <div className="p-3">
+                          <p className="truncate text-xs font-bold text-emerald-950">
+                            {snap.caption || snap.title || snap.fullName || snap.photographer || "Nature snap"}
+                          </p>
+                          <Link
+                            href={`/nature-snaps?snap=${entry.snapId}`}
+                            className="mt-1 inline-block text-xs font-semibold text-emerald-700 hover:underline"
+                          >
+                            Open snap
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSavedSnapActionError("");
+                              void toggleSaved({ id: entry.snapId, source: entry.source }).catch((error) =>
+                                setSavedSnapActionError(
+                                  error instanceof Error ? error.message : "Could not remove this saved snap."
+                                )
+                              );
+                            }}
+                            className="ml-3 mt-2 text-xs font-bold text-rose-600 hover:underline"
+                          >
+                            Remove from saved
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
               )}
             </div>
