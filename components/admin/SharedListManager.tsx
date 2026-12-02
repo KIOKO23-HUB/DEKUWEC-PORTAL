@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Check, Copy, Download, ExternalLink, Loader2, Plus, Trash2 } from "lucide-react";
+import { buildSharedListWordHtml } from "@/lib/shared-list-word";
 
 type ListField = { key: string; label: string; required: boolean };
 type SharedList = {
@@ -14,7 +15,13 @@ type SharedList = {
   createdAt: string;
 };
 
-type ApiError = {
+type ExportListResponse = {
+  list?: {
+    title: string;
+    description: string;
+    fields: ListField[];
+    rows: { values: Record<string, string> }[];
+  };
   error?: string;
 };
 
@@ -122,22 +129,30 @@ export default function SharedListManager({ onUnauthorized }: { onUnauthorized: 
     setError("");
     setNotice("");
     try {
-      const response = await fetch(`/api/admin/shared-lists/${list.slug}/pdf`, { cache: "no-store" });
-      if (response.status === 401) onUnauthorized();
-      if (!response.ok) {
-        const data = (await response.json()) as ApiError;
-        throw new Error(data.error || "Could not download this list.");
+      const response = await fetch(`/api/public/shared-lists/${list.slug}`, { cache: "no-store" });
+      const data = (await response.json()) as ExportListResponse;
+      if (!response.ok || !data.list) {
+        throw new Error(data.error || "Could not load the latest list entries.");
       }
 
-      const blobUrl = URL.createObjectURL(await response.blob());
+      const exportList = data.list;
+      const documentHtml = buildSharedListWordHtml(
+        exportList.title,
+        exportList.description,
+        exportList.fields,
+        exportList.rows
+      );
+      const blobUrl = URL.createObjectURL(
+        new Blob(["\uFEFF", documentHtml], { type: "application/msword;charset=utf-8" })
+      );
       const anchor = document.createElement("a");
       anchor.href = blobUrl;
-      anchor.download = `${list.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "shared-list"}-${list.slug.slice(0, 8)}.pdf`;
+      anchor.download = `${list.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "shared-list"}-${list.slug.slice(0, 8)}.doc`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-      setNotice(`Downloaded the latest entries for "${list.title}" as a PDF.`);
+      setNotice(`Downloaded the latest entries for "${list.title}" as a Word document.`);
     } catch (downloadError) {
       setError(downloadError instanceof Error ? downloadError.message : "Could not download this list.");
     } finally {
@@ -308,7 +323,7 @@ export default function SharedListManager({ onUnauthorized }: { onUnauthorized: 
                       className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50"
                     >
                       {downloadingSlug === list.slug ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                      Download PDF
+                      Download Word
                     </button>
                     <button
                       type="button"
