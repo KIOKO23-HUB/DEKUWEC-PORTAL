@@ -14,6 +14,8 @@ const isPublicRoute = createRouteMatcher([
   '/merchandise(.*)',
   '/wck(.*)',
   '/api/public(.*)',
+  // Shared-list admin routes validate their dedicated HttpOnly admin cookie.
+  '/api/admin/shared-lists(.*)',
   '/api/ai(.*)',
   '/preview-reels(.*)',
   '/api/leadership/public(.*)',

@@ -29,6 +29,18 @@ const FIELD_LIMIT = 40;
 const inputClass =
   "w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500";
 
+async function readJsonResponse<T>(response: Response): Promise<T> {
+  const body = await response.text();
+  try {
+    return JSON.parse(body) as T;
+  } catch {
+    const message = response.redirected
+      ? "The request was redirected to a web page. Refresh Admin and sign in again."
+      : "The server returned a web page instead of list data. Refresh the page and try again.";
+    throw new Error(message);
+  }
+}
+
 export default function SharedListManager({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [lists, setLists] = useState<SharedList[]>([]);
   const [title, setTitle] = useState("");
@@ -48,8 +60,12 @@ export default function SharedListManager({ onUnauthorized }: { onUnauthorized: 
     setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/admin/shared-lists", { cache: "no-store" });
-      const data = await response.json();
+      const response = await fetch("/api/admin/shared-lists", {
+        cache: "no-store",
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      });
+      const data = await readJsonResponse<{ error?: string; lists?: SharedList[] }>(response);
       if (response.status === 401) onUnauthorized();
       if (!response.ok) throw new Error(data.error || "Could not load shared lists.");
       setLists(Array.isArray(data.lists) ? data.lists : []);
@@ -73,12 +89,14 @@ export default function SharedListManager({ onUnauthorized }: { onUnauthorized: 
       const response = await fetch("/api/admin/shared-lists", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
         body: JSON.stringify({ title, description, category, maxSlots, fields }),
       });
-      const data = await response.json();
+      const data = await readJsonResponse<{ error?: string; list?: SharedList }>(response);
       if (response.status === 401) onUnauthorized();
-      if (!response.ok) throw new Error(data.error || "Could not create this list.");
-      setLists((current) => [data.list, ...current]);
+      if (!response.ok || !data.list) throw new Error(data.error || "Could not create this list.");
+      const createdList = data.list;
+      setLists((current) => [createdList, ...current]);
       setTitle("");
       setDescription("");
       setCategory("event");
@@ -111,8 +129,13 @@ export default function SharedListManager({ onUnauthorized }: { onUnauthorized: 
     setError("");
     setNotice("");
     try {
-      const response = await fetch(`/api/admin/shared-lists/${list.slug}`, { method: "DELETE" });
-      const data = await response.json();
+      const response = await fetch(`/api/admin/shared-lists/${list.slug}`, {
+        method: "DELETE",
+        cache: "no-store",
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      });
+      const data = await readJsonResponse<{ error?: string }>(response);
       if (response.status === 401) onUnauthorized();
       if (!response.ok) throw new Error(data.error || "Could not delete this list.");
       setLists((current) => current.filter((entry) => entry.slug !== list.slug));
@@ -129,8 +152,11 @@ export default function SharedListManager({ onUnauthorized }: { onUnauthorized: 
     setError("");
     setNotice("");
     try {
-      const response = await fetch(`/api/public/shared-lists/${list.slug}`, { cache: "no-store" });
-      const data = (await response.json()) as ExportListResponse;
+      const response = await fetch(`/api/public/shared-lists/${list.slug}`, {
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+      });
+      const data = await readJsonResponse<ExportListResponse>(response);
       if (!response.ok || !data.list) {
         throw new Error(data.error || "Could not load the latest list entries.");
       }
