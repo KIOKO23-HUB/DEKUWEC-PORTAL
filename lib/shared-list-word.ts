@@ -1,8 +1,8 @@
 type SharedListField = { key: string; label: string };
-type SharedListRow = { values: Record<string, string> };
+type SharedListRow = { values?: Record<string, unknown> | null } | null | undefined;
 
-function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, (character) => {
+function escapeHtml(value: unknown) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => {
     const entities: Record<string, string> = {
       "&": "&amp;",
       "<": "&lt;",
@@ -25,7 +25,7 @@ export function buildSharedListWordHtml(
     .map(
       (row) =>
         `<tr>${fields
-          .map((field) => `<td>${escapeHtml(row.values[field.key] || "") || "&nbsp;"}</td>`)
+          .map((field) => `<td>${escapeHtml(row?.values?.[field.key]) || "&nbsp;"}</td>`)
           .join("")}</tr>`
     )
     .join("");
