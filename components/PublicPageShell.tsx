@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Camera, ShoppingBag, ShieldCheck, CalendarDays, LayoutDashboard } from "lucide-react";
+import { Camera, ShoppingBag, ShieldCheck, CalendarDays, LayoutDashboard, FolderArchive } from "lucide-react";
 import { EcoPopup } from "@/components/EcoSpotlight";
 
 const links = [
@@ -7,6 +7,7 @@ const links = [
   { href: "/merchandise", label: "Merchandise", icon: ShoppingBag },
   { href: "/wck", label: "WCK Card", icon: ShieldCheck },
   { href: "/events", label: "Events", icon: CalendarDays },
+  { href: "/repository", label: "Repository", icon: FolderArchive },
 ];
 
 export default function PublicPageShell({
@@ -14,7 +15,7 @@ export default function PublicPageShell({
   active,
 }: {
   children: React.ReactNode;
-  active?: "nature-snaps" | "merchandise" | "wck" | "events";
+  active?: "nature-snaps" | "merchandise" | "wck" | "events" | "repository";
 }) {
   return (
     <div className="flex min-h-screen flex-col bg-emerald-50/40">

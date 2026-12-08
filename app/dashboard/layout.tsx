@@ -27,7 +27,8 @@ import {
   Flame,
   Download,
   Eye,
-  XCircle
+  XCircle,
+  FolderArchive
 } from "lucide-react";
 import MessageAttachment from "@/components/MessageAttachment";
 import { EcoPopup } from "@/components/EcoSpotlight";
@@ -50,6 +51,7 @@ const NAV_SECTIONS = [
       { href: "/dashboard/membership", label: "Membership", icon: Users },
       { href: "/dashboard/merchandise", label: "Merchandise", icon: ShoppingBag },
       { href: "/dashboard/wck-card", label: "WCK Card", icon: CreditCard },
+      { href: "/dashboard/repository", label: "Repository", icon: FolderArchive },
     ],
   },
   {

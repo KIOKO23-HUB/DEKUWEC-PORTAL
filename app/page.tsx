@@ -22,7 +22,8 @@ import {
   Globe,
   Camera,
   ShoppingBag,
-  CalendarDays
+  CalendarDays,
+  FolderArchive
 } from "lucide-react";
 
 export default function Home() {
@@ -129,6 +130,13 @@ export default function Home() {
             >
               Contact
             </button>
+            <Link
+              href="/repository"
+              className="inline-flex items-center gap-1 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-emerald-900 hover:text-emerald-700 transition"
+            >
+              <FolderArchive className="h-3.5 w-3.5" />
+              Repository
+            </Link>
           </nav>
 
           {/* Auth Button */}

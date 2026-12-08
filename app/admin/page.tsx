@@ -8,12 +8,13 @@ import {
   Send, List, Camera, Radio, Crown, Loader2, RefreshCw,
   Edit2, Trash2, X, Lock, KeyRound, Check, AlertCircle, Menu,
   UploadCloud, Phone, Video, Download, Award, ThumbsUp, ThumbsDown,
-  Wallet, Clock, Tag, Plus, ShoppingBag, PackageCheck
+  Wallet, Clock, Tag, Plus, ShoppingBag, PackageCheck, FolderArchive
 } from "lucide-react";
 import { optimizedImage } from "@/lib/image";
 import { uploadImage } from "@/lib/clientUpload";
 import type { PosterTemplate } from "@/lib/poster";
 import SharedListManager from "@/components/admin/SharedListManager";
+import RepositoryManager from "@/components/admin/RepositoryManager";
 
 const EMPTY_EVENT_FORM = () => ({
   title: "",
@@ -1174,6 +1175,7 @@ export default function DekuwecAdminDashboard() {
             { id: "snaps", icon: Camera, label: `Nature Snaps (${snaps.length})` },
             { id: "leadership", icon: Award, label: `Leadership (${leadershipApplications.length})` },
             { id: "leaders", icon: Crown, label: `Leaders (${leaders.length})` },
+            { id: "repository", icon: FolderArchive, label: "Repository" },
             { id: "broadcast", icon: Megaphone, label: "Broadcasts" },
             { id: "feedback", icon: MessageSquare, label: `Feedback (${feedbacks.length})` },
             { id: "admins", icon: ShieldCheck, label: "Admin Logs" },
@@ -3021,6 +3023,13 @@ export default function DekuwecAdminDashboard() {
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* Repository documents and certificates */}
+          {activeTab === "repository" && (
+            <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-gray-100">
+              <RepositoryManager />
             </div>
           )}
 

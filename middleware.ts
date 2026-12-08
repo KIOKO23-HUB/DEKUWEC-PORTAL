@@ -9,6 +9,7 @@ const isPublicRoute = createRouteMatcher([
   '/sso-callback(.*)',
   '/download(.*)',
   '/leadership(.*)',
+  '/repository(.*)',
   '/events(.*)',
   '/nature-snaps(.*)',
   '/merchandise(.*)',

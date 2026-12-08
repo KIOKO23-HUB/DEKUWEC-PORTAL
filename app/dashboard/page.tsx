@@ -15,6 +15,7 @@ import {
   Sparkles,
   TrendingUp,
   Users,
+  FolderArchive,
 } from "lucide-react";
 import ReelsFeed, { type ReelItem } from "@/components/media/ReelsFeed";
 import { EcoSpotlightCard, EventReminderCard } from "@/components/EcoSpotlight";
@@ -28,6 +29,7 @@ const HUBS = [
   { href: "/dashboard/merchandise", label: "Shop", icon: ShoppingBag, tone: "bg-rose-50 text-rose-700" },
   { href: "/dashboard/wck-card", label: "WCK Card", icon: CreditCard, tone: "bg-teal-50 text-teal-700" },
   { href: "/dashboard/support", label: "Support", icon: HelpCircle, tone: "bg-slate-100 text-slate-700" },
+  { href: "/dashboard/repository", label: "Repository", icon: FolderArchive, tone: "bg-emerald-100 text-emerald-800" },
 ];
 
 function greeting() {
