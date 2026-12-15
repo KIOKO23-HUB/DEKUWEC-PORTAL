@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
 import { Award, Download, FileText, Search, Share2, ExternalLink, Loader2 } from "lucide-react";
 import PublicPageShell from "@/components/PublicPageShell";
+import { fetchClientData, readClientData } from "@/lib/clientDataCache";
 
  type RepositoryDocument = {
   _id: string;
@@ -46,13 +47,23 @@ export default function RepositoryPage({ memberView = false }: { memberView?: bo
   const [rendering, setRendering] = useState(false);
 
   useEffect(() => {
-    fetch("/api/public/repository", { cache: "no-store" })
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Could not load the repository.");
+    const cacheKey = "public:repository";
+    const cached = readClientData<{ documents?: RepositoryDocument[]; certificates?: CertificateTemplate[] }>(cacheKey);
+    if (cached) {
+      setDocuments(cached.documents || []);
+      setCertificates(cached.certificates || []);
+      setLoading(false);
+    }
+    fetchClientData<{ documents?: RepositoryDocument[]; certificates?: CertificateTemplate[] }>(
+      cacheKey,
+      "/api/public/repository",
+      "default",
+    )
+      .then((data) => {
         setDocuments(data.documents || []);
         setCertificates(data.certificates || []);
       })
+      .catch((error) => console.error("Could not load repository:", error))
       .finally(() => setLoading(false));
   }, []);
 

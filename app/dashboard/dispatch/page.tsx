@@ -14,6 +14,7 @@ import {
   Loader2
 } from "lucide-react";
 import { optimizedImage } from "@/lib/image";
+import { fetchClientData, readClientData } from "@/lib/clientDataCache";
 
 // Fallback Question
 const DEFAULT_QUESTION = {
@@ -40,32 +41,35 @@ export default function EcoPulseDispatchPage() {
   const [socioEconomicTopics, setSocioEconomicTopics] = useState<any[]>([]);
 
   useEffect(() => {
+    const cacheKey = "member:ecopulse";
+    const applyPosts = (posts: any[]) => {
+      if (posts.length === 0) return;
+      const latestQuiz = posts.find((post: any) => post.type === "quiz");
+      if (latestQuiz) {
+        setActiveQuiz({
+          _id: latestQuiz._id,
+          text: latestQuiz.title,
+          options: latestQuiz.options || DEFAULT_QUESTION.options,
+          correctAnswer: latestQuiz.correctAnswer || "B",
+          explanation: latestQuiz.content || DEFAULT_QUESTION.explanation,
+        });
+      }
+      const articles = posts.filter((post: any) => post.type === "topic");
+      const environment = articles.filter((article: any) => article.category !== "Socio-Economic");
+      const socioEconomic = articles.filter((article: any) => article.category === "Socio-Economic");
+      if (environment.length > 0) setEnvironmentTopics(environment);
+      if (socioEconomic.length > 0) setSocioEconomicTopics(socioEconomic);
+    };
+
     async function loadEcoPulseData() {
+      const cached = readClientData<{ posts?: any[] }>(cacheKey);
+      if (cached?.posts) {
+        applyPosts(cached.posts);
+        setLoading(false);
+      }
       try {
-        const res = await fetch("/api/ecopulse");
-        const data = await res.json();
-        
-        if (data.posts && data.posts.length > 0) {
-          // Extract latest Quiz
-          const latestQuiz = data.posts.find((p: any) => p.type === "quiz");
-          if (latestQuiz) {
-            setActiveQuiz({
-              _id: latestQuiz._id,
-              text: latestQuiz.title,
-              options: latestQuiz.options || DEFAULT_QUESTION.options,
-              correctAnswer: latestQuiz.correctAnswer || "B",
-              explanation: latestQuiz.content || DEFAULT_QUESTION.explanation
-            });
-          }
-
-          // Extract Topic Articles
-          const articles = data.posts.filter((p: any) => p.type === "topic");
-          const env = articles.filter((a: any) => a.category !== "Socio-Economic");
-          const socio = articles.filter((a: any) => a.category === "Socio-Economic");
-
-          if (env.length > 0) setEnvironmentTopics(env);
-          if (socio.length > 0) setSocioEconomicTopics(socio);
-        }
+        const data = await fetchClientData<{ posts?: any[] }>(cacheKey, "/api/ecopulse");
+        applyPosts(data.posts || []);
       } catch (err) {
         console.error("Failed to load live EcoPulse data:", err);
       } finally {

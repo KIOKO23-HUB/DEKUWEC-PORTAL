@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { optimizedImage } from "@/lib/image";
 import { normalizeSizes } from "@/lib/merchandise";
+import { fetchClientData, readClientData } from "@/lib/clientDataCache";
 
 export default function MerchandisePage() {
   const { user, isLoaded } = useUser();
@@ -39,8 +40,14 @@ export default function MerchandisePage() {
 
   useEffect(() => {
     if (user) {
-      fetch(`/api/merchandise?clerkId=${user.id}`)
-        .then((res) => res.json())
+      const cacheKey = `member:merchandise:${user.id}`;
+      const cached = readClientData<{ items?: any[]; myOrders?: any[] }>(cacheKey);
+      if (cached) {
+        setItems(cached.items || []);
+        setMyOrders(cached.myOrders || []);
+        setLoading(false);
+      }
+      fetchClientData<{ items?: any[]; myOrders?: any[] }>(cacheKey, `/api/merchandise?clerkId=${user.id}`)
         .then((data) => {
           setItems(data.items || []);
           setMyOrders(data.myOrders || []);

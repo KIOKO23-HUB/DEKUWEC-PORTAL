@@ -9,6 +9,7 @@ import { uploadImage } from "@/lib/clientUpload";
 import { renderPoster, type PosterTemplate } from "@/lib/poster";
 import ReelsFeed, { type ReelItem } from "@/components/media/ReelsFeed";
 import { eventToReels, snapToReel, type SnapSource } from "@/lib/reels";
+import { fetchClientData, readClientData } from "@/lib/clientDataCache";
 
 type Tier = { id: string; label: string; amount: number };
 
@@ -718,8 +719,13 @@ export default function EventsClient() {
   useEffect(() => {
     const eventId = new URLSearchParams(window.location.search).get("event");
     const url = eventId ? `/api/public/events?id=${encodeURIComponent(eventId)}` : "/api/public/events";
-    fetch(url, { cache: "no-store" })
-      .then((res) => res.json())
+    const cacheKey = `public:events:${eventId || "all"}`;
+    const cached = readClientData<{ events?: PublicEvent[] }>(cacheKey);
+    if (cached) {
+      setEvents(Array.isArray(cached.events) ? cached.events : []);
+      setLoading(false);
+    }
+    fetchClientData<{ events?: PublicEvent[]; error?: string }>(cacheKey, url, "default")
       .then((data) => {
         if (data?.error) setError(data.error);
         else {
@@ -729,7 +735,9 @@ export default function EventsClient() {
           }
         }
       })
-      .catch(() => setError("Unable to load events right now."))
+      .catch(() => {
+        if (!cached) setError("Unable to load events right now.");
+      })
       .finally(() => setLoading(false));
   }, []);
 

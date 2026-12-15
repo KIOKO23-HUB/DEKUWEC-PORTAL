@@ -10,6 +10,7 @@ import NotifyForm from "@/components/NotifyForm";
 import GoogleContinueButton from "@/components/GoogleContinueButton";
 import { optimizedImage } from "@/lib/image";
 import { normalizeSizes } from "@/lib/merchandise";
+import { fetchClientData, readClientData } from "@/lib/clientDataCache";
 
 type Item = {
   _id: string;
@@ -41,8 +42,13 @@ export default function MerchandiseClient() {
   });
 
   useEffect(() => {
-    fetch("/api/public/merchandise", { cache: "no-store" })
-      .then((res) => res.json())
+    const cacheKey = "public:merchandise";
+    const cached = readClientData<{ items?: Item[] }>(cacheKey);
+    if (cached) {
+      setItems(Array.isArray(cached.items) ? cached.items : []);
+      setLoading(false);
+    }
+    fetchClientData<{ items?: Item[] }>(cacheKey, "/api/public/merchandise", "default")
       .then((data) => setItems(Array.isArray(data.items) ? data.items : []))
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));

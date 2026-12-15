@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { fetchClientData, readClientData } from "@/lib/clientDataCache";
 
 type Applicant = {
   _id: string;
@@ -58,14 +59,19 @@ export default function LeadershipClient() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/leadership/public", { cache: "no-store" })
-      .then((res) => res.json())
+    const cacheKey = "public:leadership";
+    const cached = readClientData<Feed>(cacheKey);
+    if (cached) {
+      setFeed(cached);
+      setLoading(false);
+    }
+    fetchClientData<Feed & { error?: string }>(cacheKey, "/api/leadership/public")
       .then((data) => {
         if (!active) return;
         if (data?.error) setLoadError(data.error);
         else setFeed(data);
       })
-      .catch(() => active && setLoadError("Unable to load the election information right now."))
+      .catch(() => active && !cached && setLoadError("Unable to load the election information right now."))
       .finally(() => active && setLoading(false));
     return () => {
       active = false;

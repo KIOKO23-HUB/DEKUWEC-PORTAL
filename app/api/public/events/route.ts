@@ -95,7 +95,10 @@ export async function GET(req: Request) {
           reels: reelsByEvent.get(String(event._id)) || [],
         })),
       },
-      { status: 200 }
+      {
+        status: 200,
+        headers: { "Cache-Control": "public, max-age=30, stale-while-revalidate=120" },
+      }
     );
   } catch (error) {
     console.error("Public events GET error:", error);

@@ -20,6 +20,7 @@ import {
 import ReelsFeed, { type ReelItem } from "@/components/media/ReelsFeed";
 import { EcoSpotlightCard, EventReminderCard } from "@/components/EcoSpotlight";
 import { eventToReels, snapToReel, type EventSource, type SnapSource } from "@/lib/reels";
+import { fetchClientData, readClientData } from "@/lib/clientDataCache";
 
 const HUBS = [
   { href: "/dashboard/events", label: "Events", icon: CalendarDays, tone: "bg-emerald-50 text-emerald-700" },
@@ -48,10 +49,22 @@ export default function DashboardHomePage() {
   const [loading, setLoading] = useState(true);
 
   const load = async () => {
+    if (!user?.id) return;
+    const cacheKey = `member:dashboard-feed:${user.id}`;
+    const cached = readClientData<{ events?: EventSource[]; official?: SnapSource[]; community?: SnapSource[]; eventCount?: number }>(cacheKey);
+    if (cached) {
+      setEvents(Array.isArray(cached.events) ? cached.events : []);
+      setOfficial(Array.isArray(cached.official) ? cached.official : []);
+      setCommunity(Array.isArray(cached.community) ? cached.community : []);
+      setEventCount(Number(cached.eventCount) || 0);
+      setLoading(false);
+    }
+
     try {
-      const response = await fetch("/api/dashboard/feed", { cache: "no-store" });
-      if (!response.ok) throw new Error("Could not load dashboard feed.");
-      const data = await response.json();
+      const data = await fetchClientData<{ events?: EventSource[]; official?: SnapSource[]; community?: SnapSource[]; eventCount?: number }>(
+        cacheKey,
+        "/api/dashboard/feed",
+      );
       setEvents(Array.isArray(data.events) ? data.events : []);
       setOfficial(Array.isArray(data.official) ? data.official : []);
       setCommunity(Array.isArray(data.community) ? data.community : []);
@@ -64,8 +77,8 @@ export default function DashboardHomePage() {
   };
 
   useEffect(() => {
-    load();
-  }, []);
+    if (user?.id) load();
+  }, [user?.id]);
 
   const feed = useMemo<ReelItem[]>(() => {
     const snaps = [...community, ...official]

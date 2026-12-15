@@ -46,6 +46,9 @@ export async function GET() {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
+    if (typeof body.imageUrl === "string" && /^data:image\//i.test(body.imageUrl)) {
+      return NextResponse.json({ error: "Upload the image to media storage before saving this snap." }, { status: 400 });
+    }
     await connectToDatabase();
     // Save the snap; Mongoose will use the new fields
     const snap = await NatureSnap.create(body);
@@ -60,6 +63,9 @@ export async function POST(req: Request) {
 export async function PUT(req: Request) {
   try {
     const { id, ...updateData } = await req.json();
+    if (typeof updateData.imageUrl === "string" && /^data:image\//i.test(updateData.imageUrl)) {
+      return NextResponse.json({ error: "Upload the image to media storage before saving this snap." }, { status: 400 });
+    }
     await connectToDatabase();
     const updated = await NatureSnap.findByIdAndUpdate(id, updateData, { new: true });
     if (updated) await enforceHallOfFame(String(updated._id), updated.type);

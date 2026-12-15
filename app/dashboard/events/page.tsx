@@ -26,6 +26,7 @@ import {
 import ReelsFeed, { type ReelItem } from "@/components/media/ReelsFeed";
 import { eventToReels, snapToReel, type SnapSource } from "@/lib/reels";
 import { optimizedImage } from "@/lib/image";
+import { fetchClientData, readClientData } from "@/lib/clientDataCache";
 
 type Tier = { id: string; label: string; amount: number };
 
@@ -200,24 +201,51 @@ export default function DashboardEventsPage() {
 
   useEffect(() => {
     async function load() {
+      const memberKey = user?.id || "guest";
+      const eventKey = `member:event-list:${memberKey}`;
+      const activityKey = `member:event-activity:${memberKey}`;
+      const snapsKey = "member:community-snaps";
+      const cachedEvents = readClientData<{ events?: EventLite[] }>(eventKey);
+      const cachedActivity = user ? readClientData<{ rsvps?: any[] }>(activityKey) : undefined;
+      const cachedSnaps = readClientData<{ snaps?: SnapSource[] }>(snapsKey);
+
+      if (cachedEvents) {
+        const cachedList = Array.isArray(cachedEvents.events) ? cachedEvents.events : [];
+        const cachedPosts = cachedSnaps?.snaps || [];
+        const grouped = cachedPosts.reduce((map, snap) => {
+          if (!snap.eventId) return map;
+          const bucket = map.get(snap.eventId) || [];
+          bucket.push(snap);
+          map.set(snap.eventId, bucket);
+          return map;
+        }, new Map<string, SnapSource[]>());
+        setEvents(cachedList.map((event) => ({ ...event, reels: grouped.get(event._id) || [] })));
+        setLoading(false);
+      }
+      if (cachedActivity) {
+        const map: Record<string, string> = {};
+        (cachedActivity.rsvps || []).forEach((rsvp: any) => {
+          map[rsvp.eventName] = rsvp.paymentStatus || "Not Yet Paid";
+        });
+        setRsvpStatus(map);
+      }
+
       try {
         const [eventsRes, activityRes, snapsRes] = await Promise.all([
-          fetch("/api/admin/events", { cache: "no-store" }).catch(() => null),
+          fetchClientData<{ events?: EventLite[] }>(eventKey, "/api/admin/events").catch(() => null),
           user
-            ? fetch(`/api/account/activity?clerkId=${user.id}`, { cache: "no-store" }).catch(() => null)
+            ? fetchClientData<{ rsvps?: any[] }>(activityKey, `/api/account/activity?clerkId=${user.id}`).catch(() => null)
             : Promise.resolve(null),
-          fetch("/api/community-snaps", { cache: "no-store" }).catch(() => null),
+          fetchClientData<{ snaps?: SnapSource[] }>(snapsKey, "/api/community-snaps").catch(() => null),
         ]);
 
-        if (eventsRes?.ok) {
-          const data = await eventsRes.json();
-          const list: EventLite[] = Array.isArray(data.events) ? data.events : [];
+        if (eventsRes) {
+          const list: EventLite[] = Array.isArray(eventsRes.events) ? eventsRes.events : [];
 
           // Member reels tagged to an event show inside that event's moments.
           let grouped = new Map<string, SnapSource[]>();
-          if (snapsRes?.ok) {
-            const snapsData = await snapsRes.json();
-            grouped = ((snapsData.snaps || []) as SnapSource[]).reduce((map, snap) => {
+          if (snapsRes) {
+            grouped = (snapsRes.snaps || []).reduce((map, snap) => {
               if (!snap.eventId) return map;
               const bucket = map.get(snap.eventId) || [];
               bucket.push(snap);
@@ -229,8 +257,8 @@ export default function DashboardEventsPage() {
           setEvents(list.map((event) => ({ ...event, reels: grouped.get(event._id) || [] })));
         }
 
-        if (activityRes?.ok) {
-          const activity = await activityRes.json();
+        if (activityRes) {
+          const activity = activityRes;
           const map: Record<string, string> = {};
           (activity.rsvps || []).forEach((rsvp: any) => {
             map[rsvp.eventName] = rsvp.paymentStatus || "Not Yet Paid";

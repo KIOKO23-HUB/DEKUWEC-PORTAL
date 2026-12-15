@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import PortalPageHeader from "@/components/portal/PortalPageHeader";
 import { useUser } from "@clerk/nextjs";
+import { fetchClientData, readClientData } from "@/lib/clientDataCache";
 import { useRouter } from "next/navigation"; 
 import { 
   Users, CheckCircle2, Search, MessageSquare, 
@@ -85,15 +86,18 @@ export default function MembershipPortalPage() {
 
   useEffect(() => {
     const fetchDirectoryAndFees = async () => {
-      const directoryPromise = fetch("/api/directory");
+      const directoryKey = "member:directory";
+      const cachedDirectory = readClientData<any[]>(directoryKey);
+      if (cachedDirectory) {
+        setDirectoryMembers(cachedDirectory);
+        setIsFetchingDirectory(false);
+      }
+      const directoryPromise = fetchClientData<any[]>(directoryKey, "/api/directory");
       const feePromise = fetch("/api/admin/fees", { cache: "no-store" });
 
       try {
-        const res = await directoryPromise;
-        if (res.ok) {
-          const data = await res.json();
-          setDirectoryMembers(data);
-        }
+        const data = await directoryPromise;
+        setDirectoryMembers(data);
       } catch (error) {
         console.error("Failed to fetch directory", error);
       } finally {

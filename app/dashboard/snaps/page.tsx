@@ -9,6 +9,7 @@ import SnapComposer from "@/components/media/SnapComposer";
 import { useSavedSnaps } from "@/components/media/useSavedSnaps";
 import { snapToReel, type SnapSource } from "@/lib/reels";
 import { optimizedImage } from "@/lib/image";
+import { fetchClientData, readClientData } from "@/lib/clientDataCache";
 
 export default function DashboardSnapsPage() {
   const { user, isLoaded } = useUser();
@@ -19,10 +20,18 @@ export default function DashboardSnapsPage() {
   const [toast, setToast] = useState("");
 
   const loadSnaps = async () => {
+    const officialCacheKey = "member:official-snaps";
+    const communityCacheKey = "member:community-snaps";
+    const cachedOfficial = readClientData<{ snaps?: SnapSource[] }>(officialCacheKey);
+    const cachedCommunity = readClientData<{ snaps?: SnapSource[] }>(communityCacheKey);
+    if (cachedOfficial) setOfficial(Array.isArray(cachedOfficial.snaps) ? cachedOfficial.snaps : []);
+    if (cachedCommunity) setCommunity(Array.isArray(cachedCommunity.snaps) ? cachedCommunity.snaps : []);
+    if (cachedOfficial || cachedCommunity) setLoading(false);
+
     try {
       const [officialRes, communityRes] = await Promise.all([
-        fetch("/api/snaps", { cache: "no-store" }).then((res) => res.json()),
-        fetch("/api/community-snaps", { cache: "no-store" }).then((res) => res.json()),
+        fetchClientData<{ snaps?: SnapSource[] }>(officialCacheKey, "/api/snaps"),
+        fetchClientData<{ snaps?: SnapSource[] }>(communityCacheKey, "/api/community-snaps"),
       ]);
       setOfficial(Array.isArray(officialRes.snaps) ? officialRes.snaps : []);
       setCommunity(Array.isArray(communityRes.snaps) ? communityRes.snaps : []);

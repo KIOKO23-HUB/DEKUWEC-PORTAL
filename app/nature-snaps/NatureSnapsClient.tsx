@@ -24,6 +24,7 @@ import ReelsFeed, { type ReelItem } from "@/components/media/ReelsFeed";
 import SnapComposer from "@/components/media/SnapComposer";
 import { useSavedSnaps } from "@/components/media/useSavedSnaps";
 import { optimizedImage } from "@/lib/image";
+import { fetchClientData, readClientData } from "@/lib/clientDataCache";
 
 type Snap = {
   _id: string;
@@ -67,9 +68,19 @@ export default function NatureSnapsClient() {
   const [deepLinkId, setDeepLinkId] = useState("");
 
   const loadSnaps = async () => {
+    const cacheKey = "public:nature-snaps";
+    const cached = readClientData<{ snaps?: Snap[]; communitySnaps?: Snap[] }>(cacheKey);
+    if (cached) {
+      setOfficial(Array.isArray(cached.snaps) ? cached.snaps : []);
+      setCommunity(Array.isArray(cached.communitySnaps) ? cached.communitySnaps : []);
+      setLoading(false);
+    }
+
     try {
-      const res = await fetch("/api/public/nature-snaps", { cache: "no-store" });
-      const data = await res.json();
+      const data = await fetchClientData<{ snaps?: Snap[]; communitySnaps?: Snap[] }>(
+        cacheKey,
+        "/api/public/nature-snaps",
+      );
       setOfficial(Array.isArray(data.snaps) ? data.snaps : []);
       setCommunity(Array.isArray(data.communitySnaps) ? data.communitySnaps : []);
     } catch (error) {

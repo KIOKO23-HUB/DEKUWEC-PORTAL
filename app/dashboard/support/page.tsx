@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   Loader2
 } from "lucide-react";
+import { fetchClientData, readClientData } from "@/lib/clientDataCache";
 
 export default function SupportPage() {
   const { user, isLoaded } = useUser();
@@ -42,13 +43,16 @@ export default function SupportPage() {
 
   // Fetch real, live leaders from MongoDB securely
   useEffect(() => {
+    const cacheKey = "member:leaders";
+    const cached = readClientData<any[]>(cacheKey);
+    if (cached) {
+      setLeaders(cached);
+      setLoadingLeaders(false);
+    }
     const fetchLeaders = async () => {
       try {
-        const res = await fetch("/api/leaders", { cache: "no-store" });
-        if (res.ok) {
-          const data = await res.json();
-          setLeaders(data);
-        }
+        const data = await fetchClientData<any[]>(cacheKey, "/api/leaders");
+        setLeaders(data);
       } catch (error) {
         console.error("Failed to fetch leaders", error);
       } finally {
