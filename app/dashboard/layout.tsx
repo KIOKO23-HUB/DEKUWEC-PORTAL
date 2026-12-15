@@ -34,6 +34,7 @@ import MessageAttachment from "@/components/MessageAttachment";
 import { EcoPopup } from "@/components/EcoSpotlight";
 import { uploadImage } from "@/lib/clientUpload";
 import { isVideoFile, MAX_SNAP_VIDEO_SECONDS, readVideoDuration } from "@/lib/video";
+import { fetchClientData, readClientData, writeClientData } from "@/lib/clientDataCache";
 
 const NAV_SECTIONS = [
   {
@@ -129,9 +130,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const refreshInbox = async () => {
     if (!user) return;
     try {
-      const response = await fetch("/api/messages/inbox", { cache: "no-store" });
-      if (!response.ok) return;
-      const data = await response.json();
+      const data = await fetchClientData<{ conversations?: any[]; unreadTotal?: number }>(
+        `member:inbox:${user.id}`,
+        "/api/messages/inbox",
+      );
       const summary: Record<string, any> = {};
       (data.conversations || []).forEach((conversation: any) => {
         summary[conversation.contactId] = conversation;
@@ -172,9 +174,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (localStorage.getItem("dekuwec_portal_liked")) {
       setHasLiked(true);
     }
-    
-    fetch("/api/likes")
-      .then(res => res.json())
+    const cacheKey = "public:portal-likes";
+    const cached = readClientData<{ likes?: number }>(cacheKey);
+    if (typeof cached?.likes === "number") setLikeCount(cached.likes);
+    fetchClientData<{ likes?: number }>(cacheKey, "/api/likes")
       .then(data => {
         if (data.likes) setLikeCount(data.likes);
       })
@@ -184,8 +187,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // 2. Fetch REAL Notifications from MongoDB
   useEffect(() => {
     if (user) {
-      fetch(`/api/notifications?clerkId=${user.id}`)
-        .then(res => res.json())
+      const cacheKey = `member:notifications:${user.id}`;
+      const cached = readClientData<{ notifications?: any[] }>(cacheKey);
+      if (cached?.notifications) setNotifications(cached.notifications);
+      fetchClientData<{ notifications?: any[] }>(cacheKey, `/api/notifications?clerkId=${user.id}`)
         .then(data => {
           if (data.notifications) setNotifications(data.notifications);
         })
@@ -211,6 +216,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   useEffect(() => {
     if (!user) return;
+    const cached = readClientData<{ conversations?: any[]; unreadTotal?: number }>(`member:inbox:${user.id}`);
+    if (cached) {
+      const summary: Record<string, any> = {};
+      (cached.conversations || []).forEach((conversation: any) => {
+        summary[conversation.contactId] = conversation;
+      });
+      setInboxByContactId(summary);
+      setUnreadMessageTotal(cached.unreadTotal || 0);
+    }
     const poll = () => {
       if (document.visibilityState === "visible") refreshInbox();
     };
@@ -229,9 +243,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // 3. Fetch REAL Contacts Directory when Message Sidebar is opened
   useEffect(() => {
     if (isMessagesOpen && directoryContacts.length === 0) {
+      const cacheKey = "member:directory";
+      const cached = readClientData<any[]>(cacheKey);
+      if (cached) setDirectoryContacts(cached);
       setIsFetchingContacts(true);
-      fetch("/api/directory")
-        .then(res => res.json())
+      fetchClientData<any[]>(cacheKey, "/api/directory")
         .then(data => setDirectoryContacts(data))
         .catch(err => console.error("Failed to load contacts", err))
         .finally(() => setIsFetchingContacts(false));
@@ -288,6 +304,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     let isFirstLoad = true;
     let lastMessageId: string | null = null;
     let lastMessageAt: string | null = null;
+    const chatCacheKey = `member:chat:${[user.id, activeChat.id].sort().join(":")}`;
+    const cachedChat = readClientData<{ messages?: any[]; streakWeeks?: number }>(chatCacheKey);
+    if (cachedChat?.messages) {
+      setChatHistory(cachedChat.messages);
+      setWeeklyStreak(cachedChat.streakWeeks || 0);
+      setIsLoadingChat(false);
+    }
     const loadChat = async () => {
       try {
         const after = lastMessageId && lastMessageAt ? `&after=${lastMessageId}&afterAt=${encodeURIComponent(lastMessageAt)}` : "";
@@ -302,6 +325,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               const knownIds = new Set(previous.map((message) => message._id));
               return [...previous, ...data.messages.filter((message: any) => !knownIds.has(message._id))];
             });
+          }
+          const safeIncoming = data.messages.filter((message: any) => !message.viewOnce);
+          if (safeIncoming.length) {
+            const cachedMessages = readClientData<{ messages?: any[] }>(chatCacheKey)?.messages || [];
+            const knownIds = new Set(cachedMessages.map((message: any) => message._id));
+            writeClientData(chatCacheKey, {
+              messages: [...cachedMessages, ...safeIncoming.filter((message: any) => !knownIds.has(message._id))].slice(-100),
+              streakWeeks: data.streakWeeks || 0,
+            });
+          } else if (isFirstLoad) {
+            writeClientData(chatCacheKey, { messages: [], streakWeeks: data.streakWeeks || 0 });
           }
           if (data.messages.length) {
             const latest = data.messages[data.messages.length - 1];
@@ -319,7 +353,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         isFirstLoad = false;
       }
     };
-    setIsLoadingChat(true);
+    if (!cachedChat?.messages) setIsLoadingChat(true);
     loadChat();
     const interval = window.setInterval(loadChat, 5000);
     return () => window.clearInterval(interval);
@@ -353,6 +387,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // Mark as read locally and in the DB if it is unread
     if (!notif.isRead) {
       setNotifications(prev => prev.map(n => n._id === notif._id ? { ...n, isRead: true } : n));
+      const cacheKey = `member:notifications:${user?.id}`;
+      const cached = readClientData<{ notifications?: any[] }>(cacheKey);
+      if (cached?.notifications) {
+        writeClientData(cacheKey, {
+          notifications: cached.notifications.map((entry) => entry._id === notif._id ? { ...entry, isRead: true } : entry),
+        });
+      }
       try {
         await fetch("/api/notifications", {
           method: "PATCH",
@@ -395,7 +436,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ clerkId: user.id })
       });
-      setNotifications(notifications.map(n => ({ ...n, isRead: true })));
+      const updatedNotifications = notifications.map((notification) => ({ ...notification, isRead: true }));
+      setNotifications(updatedNotifications);
+      writeClientData(`member:notifications:${user.id}`, { notifications: updatedNotifications });
     } catch (error) {
       console.error("Failed to mark all notifications as read", error);
     }
@@ -535,7 +578,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     try {
       const res = await fetch("/api/likes", { method: "POST" });
       const data = await res.json();
-      if (data.likes) setLikeCount(data.likes);
+      if (data.likes) {
+        setLikeCount(data.likes);
+        writeClientData("public:portal-likes", { likes: data.likes });
+      }
     } catch (error) {
       console.error("Failed to like portal", error);
     }

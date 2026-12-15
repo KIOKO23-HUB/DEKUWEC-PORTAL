@@ -5,6 +5,7 @@ import { useUser } from "@clerk/nextjs";
 import Link from "next/link";
 import { optimizedImage } from "@/lib/image";
 import { useSavedSnaps } from "@/components/media/useSavedSnaps";
+import { fetchClientData, readClientData, writeClientData } from "@/lib/clientDataCache";
 import { 
   UploadCloud, Mail, BookOpen, GraduationCap, Loader2, Save, Bookmark,
   Calendar, Camera, CreditCard, Award, CheckCircle, ShoppingBag 
@@ -45,31 +46,42 @@ export default function ComprehensiveAccountPage() {
 
   useEffect(() => {
     if (!isLoaded || !user) return;
+
+    const profileKey = `member:profile:${user.id}`;
+    const activityKey = `member:activity:${user.id}`;
+    const cachedProfile = readClientData<{ member?: any }>(profileKey);
+    const cachedActivity = readClientData<ActivityState & { memberStatus?: { status?: string } }>(activityKey);
+    const applyAccountData = (profileData: { member?: any }, actData: ActivityState & { memberStatus?: { status?: string } }) => {
+      if (profileData.member) {
+        setMember({
+          email: profileData.member.email || user.primaryEmailAddress?.emailAddress || "",
+          course: profileData.member.course || "",
+          year: profileData.member.year || "Year 1",
+          photoURL: profileData.member.photoURL || "",
+          status: actData.memberStatus?.status || "Unregistered",
+        });
+      }
+      setActivityData({
+        rsvps: actData.rsvps || [],
+        wck: actData.wck || null,
+        snaps: actData.snaps || [],
+        merchandise: actData.merchandise || [],
+      });
+    };
+    if (cachedProfile?.member && cachedActivity) {
+      applyAccountData(cachedProfile, cachedActivity);
+      setLoading(false);
+    }
     
     const loadProfileData = async () => {
       try {
         // Load the profile first: it links any direct-link applications to this account.
-        const profileRes = await fetch("/api/member");
-        const profileData = await profileRes.json();
-        const activityRes = await fetch(`/api/account/activity?clerkId=${user.id}`);
-        const actData = await activityRes.json();
-
-        if (profileData.member) {
-          setMember({
-            email: profileData.member.email || user.primaryEmailAddress?.emailAddress || "",
-            course: profileData.member.course || "",
-            year: profileData.member.year || "Year 1",
-            photoURL: profileData.member.photoURL || "",
-            status: actData.memberStatus?.status || "Unregistered"
-          });
-        }
-        
-        setActivityData({
-          rsvps: actData.rsvps || [],
-          wck: actData.wck || null,
-          snaps: actData.snaps || [],
-          merchandise: actData.merchandise || []
-        });
+        const profileData = await fetchClientData<{ member?: any }>(profileKey, "/api/member");
+        const actData = await fetchClientData<ActivityState & { memberStatus?: { status?: string } }>(
+          activityKey,
+          `/api/account/activity?clerkId=${user.id}`,
+        );
+        applyAccountData(profileData, actData);
 
       } catch (err) {
         console.error("Failed to load account data", err);
@@ -78,7 +90,7 @@ export default function ComprehensiveAccountPage() {
       }
     };
     loadProfileData();
-  }, [isLoaded, user]);
+  }, [isLoaded, user?.id]);
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -99,11 +111,18 @@ export default function ComprehensiveAccountPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      await fetch("/api/member", {
+      const response = await fetch("/api/member", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ course: member.course, year: member.year }),
       });
+      if (response.ok && user) {
+        const cacheKey = `member:profile:${user.id}`;
+        const cached = readClientData<{ member?: any }>(cacheKey);
+        if (cached?.member) {
+          writeClientData(cacheKey, { member: { ...cached.member, course: member.course, year: member.year } });
+        }
+      }
       alert("Profile updated successfully!");
     } catch (err) {
       console.error("Save failed", err);

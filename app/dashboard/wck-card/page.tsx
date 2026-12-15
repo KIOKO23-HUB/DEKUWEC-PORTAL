@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import PortalPageHeader from "@/components/portal/PortalPageHeader";
 import { CreditCard, CheckCircle, Shield, Loader2, X, Smartphone, AlertCircle } from "lucide-react";
 import { useUser } from "@clerk/nextjs";
+import { fetchClientData, readClientData } from "@/lib/clientDataCache";
 
 export default function WckCardPage() {
   const { user, isLoaded } = useUser();
@@ -44,8 +45,19 @@ export default function WckCardPage() {
     setMounted(true);
     if (user) {
       setFormData(prev => ({ ...prev, fullName: user.fullName || "" }));
+      const cacheKey = `member:wck-card:${user.id}`;
+      const cached = readClientData<{ application?: any }>(cacheKey);
+      if (cached?.application) {
+        setExistingApp(cached.application);
+        setPaymentPhone(cached.application.phone || "");
+        setFormData((previous) => ({
+          ...previous,
+          ageBracket: cached.application.ageBracket || previous.ageBracket,
+        }));
+        setLoadingApp(false);
+      }
       Promise.all([
-        fetch(`/api/wck-card?clerkId=${user.id}`).then(res => res.json()),
+        fetchClientData<{ application?: any }>(cacheKey, `/api/wck-card?clerkId=${user.id}`),
         fetch("/api/admin/fees", { cache: "no-store" }).then(res => res.ok ? res.json() : null)
       ]).then(([applicationData, feeData]) => {
         const application = applicationData?.application;
