@@ -31,4 +31,6 @@ const CommunitySnapSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
+CommunitySnapSchema.index({ createdAt: -1 });
+
 export default mongoose.models.CommunitySnap || mongoose.model("CommunitySnap", CommunitySnapSchema);

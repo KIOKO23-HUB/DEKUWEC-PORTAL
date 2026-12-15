@@ -66,4 +66,6 @@ const EventItemSchema = new Schema<IEventItem>({
   createdAt: { type: Date, default: Date.now }
 });
 
+EventItemSchema.index({ category: 1, createdAt: -1 });
+
 export default mongoose.models.EventItem || mongoose.model<IEventItem>("EventItem", EventItemSchema);

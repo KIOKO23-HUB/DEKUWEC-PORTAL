@@ -25,8 +25,13 @@ export type SnapSource = {
   eventId?: string;
   eventTitle?: string;
   likes?: string[];
+  likesCount?: number;
+  currentUserLiked?: boolean;
   reposts?: string[];
+  repostsCount?: number;
+  currentUserReposted?: boolean;
   comments?: { clerkId: string; fullName: string; text: string; createdAt?: string }[];
+  commentsCount?: number;
   createdAt?: string;
 };
 
@@ -38,8 +43,13 @@ export type EventSource = {
   date?: string;
   location?: string;
   likes?: string[];
+  likesCount?: number;
+  currentUserLiked?: boolean;
   reposts?: string[];
+  repostsCount?: number;
+  currentUserReposted?: boolean;
   comments?: { clerkId: string; fullName: string; text: string; createdAt?: string }[];
+  commentsCount?: number;
   media?: { url?: string; type?: string; kind?: string }[];
 };
 
@@ -76,7 +86,11 @@ export function snapToReel(snap: SnapSource, official = false): ReelItem | null 
     eventTitle: snap.eventTitle && !official ? String(snap.eventTitle) : undefined,
     createdAt: snap.createdAt,
     likes: snap.likes || [],
+    likesCount: snap.likesCount,
+    currentUserLiked: snap.currentUserLiked,
     reposts: snap.reposts || [],
+    repostsCount: snap.repostsCount,
+    currentUserReposted: snap.currentUserReposted,
     comments: (snap.comments || []).map((entry, index) => ({
       id: `${snap._id}-${index}`,
       clerkId: entry.clerkId,
@@ -84,6 +98,7 @@ export function snapToReel(snap: SnapSource, official = false): ReelItem | null 
       text: entry.text,
       createdAt: entry.createdAt,
     })),
+    commentsCount: snap.commentsCount,
     href: `/nature-snaps?snap=${snap._id}`,
   };
 }
@@ -106,6 +121,8 @@ export function eventToReels(event: EventSource): ReelItem[] {
       badge: "Club event",
       caption: event.title,
       likes: index === 0 ? event.likes || [] : [],
+      likesCount: index === 0 ? event.likesCount : undefined,
+      currentUserLiked: index === 0 ? event.currentUserLiked : false,
       comments:
         index === 0
           ? (event.comments || []).map((entry, commentIndex) => ({
@@ -116,7 +133,10 @@ export function eventToReels(event: EventSource): ReelItem[] {
               createdAt: entry.createdAt,
             }))
           : [],
+          commentsCount: index === 0 ? event.commentsCount : 0,
       reposts: index === 0 ? event.reposts || [] : [],
+          repostsCount: index === 0 ? event.repostsCount : 0,
+          currentUserReposted: index === 0 ? event.currentUserReposted : false,
       href: `/events?event=${event._id}`,
     };
   });

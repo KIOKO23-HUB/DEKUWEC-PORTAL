@@ -10,11 +10,23 @@ export function optimizedImage(url?: string | null, width = 800): string {
   const [base, rest] = url.split("/image/upload/");
   if (!base || !rest) return url;
 
-  const firstSegment = rest.split("/")[0] || "";
-  const alreadyOptimized = /(?:^|,)(?:f_auto|q_auto|w_\d+|c_limit)/.test(firstSegment);
-  if (alreadyOptimized) return url;
+  const [firstSegment, ...remainingSegments] = rest.split("/");
+  const tokens = (firstSegment || "").split(",");
+  const hasTransformations = tokens.some((token) =>
+    /^(?:f_|q_|w_\d+$|h_\d+$|c_|dpr_|pg_\d+$|so_\d+$|ar_|g_|e_|fl_)/.test(token),
+  );
+  const preserved = hasTransformations ? tokens : [];
+  const hasCrop = preserved.some((token) => /^c_/.test(token));
+  const transformations = [
+    "f_auto",
+    "q_auto",
+    `w_${width}`,
+    ...preserved.filter((token) => !/^(?:f_|q_|w_\d+$)/.test(token)),
+    ...(hasCrop ? [] : ["c_limit"]),
+  ];
+  const path = hasTransformations ? remainingSegments.join("/") : rest;
 
-  return `${base}/image/upload/f_auto,q_auto,w_${width},c_limit/${rest}`;
+  return `${base}/image/upload/${transformations.join(",")}/${path}`;
 }
 
 export function responsiveImageSet(url?: string | null, widths: number[] = [360, 640, 960]): string | undefined {

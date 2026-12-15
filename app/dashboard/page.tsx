@@ -44,22 +44,18 @@ export default function DashboardHomePage() {
   const [events, setEvents] = useState<EventSource[]>([]);
   const [official, setOfficial] = useState<SnapSource[]>([]);
   const [community, setCommunity] = useState<SnapSource[]>([]);
+  const [eventCount, setEventCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
   const load = async () => {
     try {
-      const [eventsRes, snapsRes, communityRes] = await Promise.all([
-        fetch("/api/public/events", { cache: "no-store" }).catch(() => null),
-        fetch("/api/snaps", { cache: "no-store" }).catch(() => null),
-        fetch("/api/community-snaps", { cache: "no-store" }).catch(() => null),
-      ]);
-      const eventsData = eventsRes?.ok ? await eventsRes.json() : null;
-      const snapsData = snapsRes?.ok ? await snapsRes.json() : null;
-      const communityData = communityRes?.ok ? await communityRes.json() : null;
-
-      setEvents(Array.isArray(eventsData?.events) ? eventsData.events : []);
-      setOfficial(Array.isArray(snapsData?.snaps) ? snapsData.snaps : []);
-      setCommunity(Array.isArray(communityData?.snaps) ? communityData.snaps : []);
+      const response = await fetch("/api/dashboard/feed", { cache: "no-store" });
+      if (!response.ok) throw new Error("Could not load dashboard feed.");
+      const data = await response.json();
+      setEvents(Array.isArray(data.events) ? data.events : []);
+      setOfficial(Array.isArray(data.official) ? data.official : []);
+      setCommunity(Array.isArray(data.community) ? data.community : []);
+      setEventCount(Number(data.eventCount) || 0);
     } catch (error) {
       console.error("Dashboard feed error:", error);
     } finally {
@@ -102,14 +98,8 @@ export default function DashboardHomePage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     })
-      .then(() => load())
       .catch(() => {});
   };
-
-  const weeklyPosts = community.filter((snap) => {
-    if (!snap.createdAt) return false;
-    return Date.now() - new Date(snap.createdAt).getTime() < 7 * 86_400_000;
-  }).length;
 
   const nextEvent = events.find((event) => event.imageUrl);
 
@@ -146,9 +136,9 @@ export default function DashboardHomePage() {
 
       <div className="grid gap-4 sm:grid-cols-3">
         {[
-          { label: "New snaps this week", value: weeklyPosts, icon: TrendingUp, tone: "text-emerald-700" },
-          { label: "Upcoming events", value: events.length, icon: CalendarDays, tone: "text-sky-700" },
-          { label: "Active members", value: Math.max(community.length, official.length), icon: Users, tone: "text-violet-700" },
+          { label: "Recent member snaps", value: community.length, icon: TrendingUp, tone: "text-emerald-700" },
+          { label: "Upcoming events", value: eventCount, icon: CalendarDays, tone: "text-sky-700" },
+          { label: "Official highlights", value: official.length, icon: Sparkles, tone: "text-violet-700" },
         ].map((stat, index) => (
           <div
             key={stat.label}
@@ -183,11 +173,11 @@ export default function DashboardHomePage() {
               }}
               onLike={(item, liked) => {
                 const isEvent = /^[a-f\d]{24}-/i.test(item.id);
-                handleInteraction(item, isEvent ? (liked ? "like" : "unlike") : liked ? "like" : "remove");
+                handleInteraction(item, liked ? "like" : "unlike");
               }}
               onRepost={(item) => {
                 if (/^[a-f\d]{24}-/i.test(item.id)) return;
-                const already = !!user && (item.reposts || []).includes(user.id);
+                const already = !!user && (item.currentUserReposted ?? (item.reposts || []).includes(user.id));
                 handleInteraction(item, already ? "unrepost" : "repost");
               }}
               onComment={(item, text) =>

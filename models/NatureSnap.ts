@@ -17,4 +17,6 @@ const NatureSnapSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
+NatureSnapSchema.index({ createdAt: -1 });
+
 export default mongoose.models.NatureSnap || mongoose.model("NatureSnap", NatureSnapSchema)

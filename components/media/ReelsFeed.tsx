@@ -46,8 +46,13 @@ export type ReelItem = {
   createdAt?: string;
   badge?: string;
   likes?: string[];
+  likesCount?: number;
+  currentUserLiked?: boolean;
   comments?: ReelComment[];
+  commentsCount?: number;
   reposts?: string[];
+  repostsCount?: number;
+  currentUserReposted?: boolean;
   href?: string;
   source?: "official" | "community";
   isStory?: boolean;
@@ -261,7 +266,7 @@ function Media({
           }`}
           muted={muted}
           playsInline
-          preload="auto"
+          preload="metadata"
           onEnded={() => {
             musicRef.current?.pause();
             onEnded?.();
@@ -499,13 +504,13 @@ export default function ReelsFeed({
 
   const toggleLike = (item: ReelItem) => {
     const likes = item.likes || [];
-    const liked = !!currentUserId && likes.includes(currentUserId);
+    const liked = !!currentUserId && (item.currentUserLiked ?? likes.includes(currentUserId));
     const nextLikes = liked
       ? likes.filter((id) => id !== currentUserId)
       : currentUserId
         ? [...likes, currentUserId]
         : likes;
-    patch(item.id, (entry) => ({ ...entry, likes: nextLikes }));
+    patch(item.id, (entry) => ({ ...entry, likes: nextLikes, likesCount: Math.max(0, (entry.likesCount ?? likes.length) + (liked ? -1 : 1)), currentUserLiked: !liked }));
     if (!liked) {
       setBurst(item.id);
       window.setTimeout(() => setBurst(""), 900);
@@ -515,7 +520,7 @@ export default function ReelsFeed({
 
   const toggleRepost = (item: ReelItem) => {
     const reposts = item.reposts || [];
-    const done = !!currentUserId && reposts.includes(currentUserId);
+    const done = !!currentUserId && (item.currentUserReposted ?? reposts.includes(currentUserId));
     patch(item.id, (entry) => ({
       ...entry,
       reposts: done
@@ -523,6 +528,8 @@ export default function ReelsFeed({
         : currentUserId
           ? [...reposts, currentUserId]
           : reposts,
+          repostsCount: Math.max(0, (entry.repostsCount ?? reposts.length) + (done ? -1 : 1)),
+          currentUserReposted: !done,
     }));
     onRepost?.(item);
   };
@@ -640,7 +647,11 @@ export default function ReelsFeed({
       text,
       createdAt: new Date().toISOString(),
     };
-    patch(item.id, (entry) => ({ ...entry, comments: [...(entry.comments || []), optimistic] }));
+    patch(item.id, (entry) => ({
+      ...entry,
+      comments: [...(entry.comments || []), optimistic],
+      commentsCount: (entry.commentsCount ?? entry.comments?.length ?? 0) + 1,
+    }));
     setDraft("");
     try {
       await onComment?.(item, text);
@@ -651,9 +662,9 @@ export default function ReelsFeed({
 
   const cardActions = (item: ReelItem) => {
     const likes = item.likes || [];
-    const liked = !!currentUserId && likes.includes(currentUserId);
+    const liked = !!currentUserId && (item.currentUserLiked ?? likes.includes(currentUserId));
     const comments = item.comments || [];
-    const reposted = !!currentUserId && (item.reposts || []).includes(currentUserId);
+    const reposted = !!currentUserId && (item.currentUserReposted ?? (item.reposts || []).includes(currentUserId));
     return (
       <div className="flex items-center gap-4 border-t border-emerald-50 px-4 py-3">
         <button
@@ -668,7 +679,7 @@ export default function ReelsFeed({
           aria-label={liked ? "Unlike" : "Like"}
         >
           <Heart className={`h-5 w-5 ${liked ? "fill-current" : ""}`} />
-          <span className="tabular-nums">{likes.length}</span>
+          <span className="tabular-nums">{item.likesCount ?? likes.length}</span>
         </button>
         <button
           type="button"
@@ -681,7 +692,7 @@ export default function ReelsFeed({
           aria-label="Comments"
         >
           <MessageCircle className="h-5 w-5" />
-          <span className="tabular-nums">{comments.length}</span>
+          <span className="tabular-nums">{item.commentsCount ?? comments.length}</span>
         </button>
         <button
           type="button"
@@ -695,7 +706,7 @@ export default function ReelsFeed({
           aria-label="Repost"
         >
           <Repeat2 className="h-5 w-5" />
-          <span className="tabular-nums">{(item.reposts || []).length}</span>
+          <span className="tabular-nums">{item.repostsCount ?? (item.reposts || []).length}</span>
         </button>
         <button
           type="button"
@@ -833,7 +844,7 @@ export default function ReelsFeed({
       ) : (
         <div className="grid gap-5 sm:grid-cols-2">
           {local.map((item, index) => {
-            const liked = !!currentUserId && (item.likes || []).includes(currentUserId);
+            const liked = !!currentUserId && (item.currentUserLiked ?? (item.likes || []).includes(currentUserId));
             return (
               <article
                 key={item.id}
@@ -1024,19 +1035,19 @@ export default function ReelsFeed({
               <div className="absolute right-3 top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-3">
                 <ActionButton
                   label="Like"
-                  count={(current.likes || []).length}
-                  active={!!currentUserId && (current.likes || []).includes(currentUserId)}
+                  count={current.likesCount ?? (current.likes || []).length}
+                  active={!!currentUserId && (current.currentUserLiked ?? (current.likes || []).includes(currentUserId))}
                   onClick={() => toggleLike(current)}
                 >
                   <Heart
                     className={`h-5 w-5 ${
-                      currentUserId && (current.likes || []).includes(currentUserId) ? "fill-current" : ""
+                      currentUserId && (current.currentUserLiked ?? (current.likes || []).includes(currentUserId)) ? "fill-current" : ""
                     }`}
                   />
                 </ActionButton>
                 <ActionButton
                   label="Comment"
-                  count={(current.comments || []).length}
+                  count={current.commentsCount ?? (current.comments || []).length}
                   onClick={(event) => {
                     event.stopPropagation();
                     setSheetFor(current.id);
@@ -1046,8 +1057,8 @@ export default function ReelsFeed({
                 </ActionButton>
                 <ActionButton
                   label="Repost"
-                  count={(current.reposts || []).length}
-                  active={!!currentUserId && (current.reposts || []).includes(currentUserId)}
+                  count={current.repostsCount ?? (current.reposts || []).length}
+                  active={!!currentUserId && (current.currentUserReposted ?? (current.reposts || []).includes(currentUserId))}
                   onClick={() => toggleRepost(current)}
                 >
                   <Repeat2 className="h-5 w-5" />
